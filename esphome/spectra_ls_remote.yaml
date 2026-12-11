@@ -1,5 +1,5 @@
 # Description: Standalone ESPHome config for Spectra LS Remote tabletop control box (encoder + transport buttons + battery telemetry).
-# Version: 2026.12.11.3
+# Version: 2026.12.11.4
 # Last updated: 2026-12-11
 # PARITY DIRECTIVE: Review remote behavior and control contracts against the component and version metadata in the same slice.
 # Notes:
@@ -99,18 +99,23 @@ esphome:
   includes:
     - arylic_tcp_remote.h
   on_boot:
-    priority: 250
-    then:
-      - lambda: |-
-          const uint32_t now = millis();
-          id(remote_last_input_ms) = now;
-          id(remote_last_transport_ms) = 0;
-          id(remote_last_unresolved_log_ms) = 0;
-          id(remote_resolved_target) = "";
-          id(remote_last_encoder_turn_interval_ms) = 1000;
-          id(remote_last_playing_ms) = 0;
-          id(remote_last_encoder_interaction_ms) = now;
-          id(remote_pending_encoder_delta) = 0;
+    - priority: 800
+      then:
+        - lambda: |-
+            id(remote_boot_wake_cause) = (int) esp_sleep_get_wakeup_cause();
+            id(remote_boot_wake_mask) = esp_sleep_get_ext1_wakeup_status();
+    - priority: 250
+      then:
+        - lambda: |-
+            const uint32_t now = millis();
+            id(remote_last_input_ms) = now;
+            id(remote_last_transport_ms) = 0;
+            id(remote_last_unresolved_log_ms) = 0;
+            id(remote_resolved_target) = "";
+            id(remote_last_encoder_turn_interval_ms) = 1000;
+            id(remote_last_playing_ms) = 0;
+            id(remote_last_encoder_interaction_ms) = now;
+            id(remote_pending_encoder_delta) = 0;
 
 esp32:
   board: esp32-c6-devkitm-1
@@ -164,6 +169,14 @@ time:
     id: remote_ha_time
 
 globals:
+  - id: remote_boot_wake_cause
+    type: int
+    restore_value: no
+    initial_value: "0"
+  - id: remote_boot_wake_mask
+    type: uint64_t
+    restore_value: no
+    initial_value: "0"
   - id: remote_last_input_ms
     type: uint32_t
     restore_value: no
@@ -349,8 +362,8 @@ text_sensor:
     lambda: |-
       char value[80];
       snprintf(value, sizeof(value), "cause=%d ext1=0x%llx reset=%d uptime_ms=%lu",
-               (int) esp_sleep_get_wakeup_cause(),
-               (unsigned long long) esp_sleep_get_ext1_wakeup_status(),
+               id(remote_boot_wake_cause),
+               (unsigned long long) id(remote_boot_wake_mask),
                (int) esp_reset_reason(), (unsigned long) millis());
       return {value};
 

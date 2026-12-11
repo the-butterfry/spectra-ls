@@ -1,5 +1,5 @@
 <!-- Description: Retroactive architecture and feature documentation for the active Spectra LS ESPHome runtime codebase. -->
-<!-- Version: 2026.12.11.14 -->
+<!-- Version: 2026.12.11.15 -->
 <!-- Last updated: 2026-12-11 -->
 
 # Spectra LS Runtime Architecture (Retroactive Baseline)
@@ -21,8 +21,8 @@ encoder phase and encoder press; GPIO configuration errors block sleep and are
 logged. Following an operator-reported encoder turn, an EXT1 wake identified
 the encoder phase (GPIO2) after about 99 seconds asleep. Encoder-press wake and
 post-wake control testing remain open. The operator confirms there is no
-dedicated next-track button, so the fictitious GPIO7 input and wake path are
-removed in source; deployment remains to be verified.
+dedicated next-track button, so the fictitious GPIO7 input and wake path were
+removed and the correction uploaded.
 The remote's TCP worker separates producer queue metadata from its send history.
 A full queue rejects the new command instead of discarding an earlier one.
 Per-boot diagnostic counts distinguish queued, locally written, failed and

@@ -1,5 +1,5 @@
 <!-- Description: Engineering rigor baseline for custom-component migration decisions, contract inventory, and explicit tough-spot tracking. -->
-<!-- Version: 2026.12.11.9 -->
+<!-- Version: 2026.12.11.10 -->
 <!-- Last updated: 2026-12-11 -->
 
 # NOTES — Engineering Rigor Baseline
@@ -11,7 +11,7 @@
 - Hardware correction: operator confirms no dedicated next-track button. The
   runtime had exposed GPIO7 as next-track and EXT1 wake; remove that phantom
   input. GPIO1 encoder press and GPIO2 phase retain their existing contract.
-  Runtime implementation in progress; component route/capability surfaces are
+  Runtime implementation uploaded; component route/capability surfaces are
   unchanged and have no corresponding remote GPIO. Component version unchanged;
   P1 authority and P2 route contract unchanged; P3 phantom input retired.
 - Consumer update: `sensor.spectra_ls_remote_control_packet` binds
@@ -40,8 +40,8 @@
   cause. After configuring the separate C6 RTC-domain pull-ups, an EXT1 GPIO2 wake
   was recorded and a subsequent sleep lasted about 99 seconds before another
   GPIO2 wake; the operator reported turning the encoder during this test.
-  The deployed firmware also configured GPIO7 based on an incorrect hardware
-  assumption; removal is pending deployment. Encoder press and first-input
+  Earlier firmware also configured GPIO7 based on an incorrect hardware
+  assumption; its removal is uploaded. Encoder press and first-input
   control behavior remain unverified.
 - Runtime sleep and action-guard corrections were uploaded; encoder wake was
   observed but button wake remains unverified. The target-bound packet and

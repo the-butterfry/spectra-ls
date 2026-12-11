@@ -1,5 +1,5 @@
 <!-- Description: Retroactive architecture and feature documentation for the active Spectra LS ESPHome runtime codebase. -->
-<!-- Version: 2026.12.11.12 -->
+<!-- Version: 2026.12.11.13 -->
 <!-- Last updated: 2026-12-11 -->
 
 # Spectra LS Runtime Architecture (Retroactive Baseline)
@@ -31,8 +31,8 @@ It rejects mismatched or unsupported routes. The firmware consumer parses
 the packet atomically, matches it to the active target, and anchors volume/mute
 to that target. Missing state, a target mismatch, or loss of the HA subscription
 blocks the corresponding direct command; the old offline cached-route fallback
-is suspended. A pending disconnect fix also invalidates the snapshot when the HA
-client disconnects while another API state subscriber remains. Direct TCP is retained. Packet changes may follow a command, so
+is suspended. The snapshot is also invalidated when the HA client disconnects
+while another API state subscriber remains. Direct TCP is retained. Packet changes may follow a command, so
 local shadow state avoids rebasing on a recent echo. Queuing and local socket
 writes are not player acknowledgment. The uploaded remote reported `wifi_api_live`;
 physical control and target-switch parity remain open. Component authority and

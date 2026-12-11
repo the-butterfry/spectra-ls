@@ -1,5 +1,5 @@
 # Description: Standalone ESPHome config for Spectra LS Remote tabletop control box (encoder + transport buttons + battery telemetry).
-# Version: 2026.12.11.2
+# Version: 2026.12.11.3
 # Last updated: 2026-12-11
 # PARITY DIRECTIVE: Review remote behavior and control contracts against the component and version metadata in the same slice.
 # Notes:
@@ -345,12 +345,13 @@ text_sensor:
   - platform: template
     name: "Remote Wake Cause"
     entity_category: diagnostic
-    update_interval: 5s
+    update_interval: 15s
     lambda: |-
-      char value[48];
-      snprintf(value, sizeof(value), "cause=%d ext1=0x%llx",
+      char value[80];
+      snprintf(value, sizeof(value), "cause=%d ext1=0x%llx reset=%d uptime_ms=%lu",
                (int) esp_sleep_get_wakeup_cause(),
-               (unsigned long long) esp_sleep_get_ext1_wakeup_status());
+               (unsigned long long) esp_sleep_get_ext1_wakeup_status(),
+               (int) esp_reset_reason(), (unsigned long) millis());
       return {value};
 
   - platform: template

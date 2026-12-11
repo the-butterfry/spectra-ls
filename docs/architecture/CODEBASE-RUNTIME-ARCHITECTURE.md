@@ -1,5 +1,5 @@
 <!-- Description: Retroactive architecture and feature documentation for the active Spectra LS ESPHome runtime codebase. -->
-<!-- Version: 2026.12.11.8 -->
+<!-- Version: 2026.12.11.9 -->
 <!-- Last updated: 2026-12-11 -->
 
 # Spectra LS Runtime Architecture (Retroactive Baseline)
@@ -25,6 +25,10 @@ The remote's TCP worker separates producer queue metadata from its send history.
 A full queue rejects the new command instead of discarding an earlier one.
 Per-boot diagnostic counts distinguish queued, locally written, failed and
 dropped commands; a socket write is not confirmation that the player acted.
+The additive `sensor.spectra_ls_remote_control_packet` binds the component's
+ready target and LinkPlay host/port to that target's volume and mute attributes.
+It rejects mismatched or unsupported routes. The firmware does not yet consume
+this packet; offline-cache policy and consumer parity remain open.
 
 ## Paired HA Device Builder build route
 

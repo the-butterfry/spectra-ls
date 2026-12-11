@@ -1,0 +1,35 @@
+# Description: Target-bound control snapshot for the Spectra LS remote.
+# Version: 2026.12.11.1
+# Last updated: 2026-12-11
+# PARITY DIRECTIVE: Review remote control contracts against component routing and version metadata.
+
+template:
+  - sensor:
+      - name: Spectra LS Remote Control Packet
+        unique_id: spectra_ls_remote_control_packet
+        state: >-
+          {% set target = states('sensor.component_active_target') | trim %}
+          {% set hosts = states('sensor.component_control_hosts') | trim %}
+          {% set route = state_attr('sensor.component_control_hosts', 'component_authoritative_candidate') | default({}, true) %}
+          {% set port = states('sensor.component_control_port') | trim %}
+          {% set volume = state_attr(target, 'volume_level') %}
+          {% set muted = state_attr(target, 'is_volume_muted') %}
+          {% set target_state = states(target) %}
+          {% if target.startswith('media_player.') and target_state not in ['unknown', 'unavailable']
+                and hosts | lower not in ['', 'unknown', 'unavailable', 'none', 'null']
+                and route is mapping and route.target | default('') == target
+                and route.host | default('') == hosts
+                and route.control_capable | default(false) is sameas true
+                and route.control_path | default('') == 'linkplay_tcp'
+                and state_attr('sensor.component_control_hosts', 'gate_status') == 'ready'
+                and state_attr('sensor.component_active_target', 'resolved_control_path') == 'linkplay_tcp'
+                and state_attr('sensor.component_control_port', 'control_hosts') == hosts
+                and port.isdigit() and 1 <= port | int <= 65535
+                and '|' not in target and '|' not in hosts %}
+            {% set volume_value = volume if volume is number and volume is not boolean and 0 <= volume <= 1 else 'unknown' %}
+            {% set mute_value = muted if muted is boolean else 'unknown' %}
+            {% set packet = [target, hosts, port, volume_value, mute_value] | join('|') %}
+            {{ packet if packet | length <= 254 else 'unavailable' }}
+          {% else %}
+            unavailable
+          {% endif %}

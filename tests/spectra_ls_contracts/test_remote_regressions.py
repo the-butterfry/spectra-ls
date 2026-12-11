@@ -1,5 +1,5 @@
 # Description: Exercise remote sleep and guarded actions from the ESPHome YAML.
-# Version: 2026.12.11.3
+# Version: 2026.12.11.4
 # Last updated: 2026-12-11
 
 from pathlib import Path
@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import unittest
 
+from jinja2 import Environment
 import yaml
 
 
@@ -23,6 +24,62 @@ ESPHomeLoader.add_constructor("!lambda", lambda loader, node: loader.construct_s
 
 
 class RemoteRegressionTests(unittest.TestCase):
+    def test_control_packet_is_target_bound(self):
+        config = yaml.safe_load((ROOT / "packages/spectra_ls_remote.yaml").read_text())
+        template = config["template"][0]["sensor"][0]["state"]
+        values = {
+            "sensor.component_active_target": "media_player.test",
+            "sensor.component_control_hosts": "192.0.2.10",
+            "sensor.component_control_port": "8899",
+            "media_player.test": "playing",
+        }
+        attributes = {
+            "sensor.component_active_target": {"resolved_control_path": "linkplay_tcp"},
+            "sensor.component_control_hosts": {
+                "gate_status": "ready",
+                "component_authoritative_candidate": {
+                    "target": "media_player.test", "host": "192.0.2.10",
+                    "control_path": "linkplay_tcp", "control_capable": True,
+                },
+            },
+            "sensor.component_control_port": {"control_hosts": "192.0.2.10"},
+            "media_player.test": {"volume_level": 0.4, "is_volume_muted": False},
+        }
+        env = Environment()
+        env.globals.update(
+            states=lambda entity: values.get(entity, "unknown"),
+            state_attr=lambda entity, key: attributes.get(entity, {}).get(key),
+        )
+
+        def packet():
+            return env.from_string(template).render().strip()
+
+        self.assertEqual(packet(), "media_player.test|192.0.2.10|8899|0.4|False")
+        candidate = attributes["sensor.component_control_hosts"]["component_authoritative_candidate"]
+        for key, invalid in (("target", "media_player.other"), ("host", "192.0.2.11"),
+                             ("control_capable", False), ("control_path", "unsupported")):
+            original = candidate[key]
+            candidate[key] = invalid
+            self.assertEqual(packet(), "unavailable", key)
+            candidate[key] = original
+        attributes["sensor.component_control_port"]["control_hosts"] = "192.0.2.11"
+        self.assertEqual(packet(), "unavailable")
+        attributes["sensor.component_control_port"]["control_hosts"] = "192.0.2.10"
+        attributes["sensor.component_control_hosts"]["gate_status"] = "blocked"
+        self.assertEqual(packet(), "unavailable")
+        attributes["sensor.component_control_hosts"]["gate_status"] = "ready"
+        values["sensor.component_control_hosts"] = "unknown"
+        candidate["host"] = "unknown"
+        attributes["sensor.component_control_port"]["control_hosts"] = "unknown"
+        self.assertEqual(packet(), "unavailable")
+        candidate["host"] = "192.0.2.10"
+        values["sensor.component_control_hosts"] = "192.0.2.10"
+        attributes["sensor.component_control_port"]["control_hosts"] = "192.0.2.10"
+        attributes["media_player.test"]["volume_level"] = True
+        self.assertEqual(packet(), "media_player.test|192.0.2.10|8899|unknown|False")
+        values["media_player.test"] = "unavailable"
+        self.assertEqual(packet(), "unavailable")
+
     def test_sleep_charge_and_action_guards(self):
         config = yaml.load(
             (ROOT / "esphome/spectra_ls_remote.yaml").read_text(),

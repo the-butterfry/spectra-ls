@@ -1,5 +1,5 @@
 <!-- Description: Scope, progress tracking, and execution baseline for the Spectra LS Remote standalone ESPHome project. -->
-<!-- Version: 2026.12.11.5 -->
+<!-- Version: 2026.12.11.6 -->
 <!-- Last updated: 2026-12-11 -->
 
 # Spectra LS Remote — Scope and Progress
@@ -13,7 +13,8 @@
 > Encoder-turn wake has been observed. The target-bound volume/mute
 > consumer requires a live HA route; offline cached writes are disabled rather
 > than guessing. It is uploaded and reported a live route. The operator confirms
-> mute works; a distinct encoder-press wake and live target switch remain unverified.
+> mute and press-to-wake work. GPIO1 wake telemetry and a live target switch
+> have not been independently verified.
 
 ## Objective
 

@@ -1,5 +1,5 @@
 <!-- Description: Retroactive architecture and feature documentation for the active Spectra LS ESPHome runtime codebase. -->
-<!-- Version: 2026.12.11.16 -->
+<!-- Version: 2026.12.11.17 -->
 <!-- Last updated: 2026-12-11 -->
 
 # Spectra LS Runtime Architecture (Retroactive Baseline)
@@ -20,7 +20,7 @@ Before entering EXT1 sleep, the corrected C6 remote configures RTC-domain pull-u
 encoder phase and encoder press; GPIO configuration errors block sleep and are
 logged. Following an operator-reported encoder turn, an EXT1 wake identified
 the encoder phase (GPIO2) after about 99 seconds asleep. The operator reports
-mute works; a distinct GPIO1 press-wake remains unverified. There is no
+mute and press-to-wake work; GPIO1 wake telemetry was not independently captured. There is no
 dedicated next-track button, so the fictitious GPIO7 input and wake path were
 removed and the correction uploaded.
 The remote's TCP worker separates producer queue metadata from its send history.

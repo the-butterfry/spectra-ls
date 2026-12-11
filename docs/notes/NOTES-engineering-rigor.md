@@ -1,5 +1,5 @@
 <!-- Description: Engineering rigor baseline for custom-component migration decisions, contract inventory, and explicit tough-spot tracking. -->
-<!-- Version: 2026.12.11.5 -->
+<!-- Version: 2026.12.11.6 -->
 <!-- Last updated: 2026-12-11 -->
 
 # NOTES — Engineering Rigor Baseline
@@ -20,10 +20,10 @@
   is not delivery success and its recent-state table is shared across tasks.
   High: the initial firmware repeatedly reset from deep sleep with undefined wake
   cause. After configuring the separate C6 RTC-domain pull-ups, an EXT1 GPIO2 wake
-  was recorded and a subsequent sleep lasted over a minute. It is not known
-  whether that wake was intentional, and this does not prove a complete fix.
-  GPIO1, GPIO2 and GPIO7 remain configured for wake; deliberate turn, press,
-  next-button and first-input behavior remain unverified.
+  was recorded and a subsequent sleep lasted about 99 seconds before another
+  GPIO2 wake; the operator reported turning the encoder during this test.
+  GPIO1, GPIO2 and GPIO7 remain configured for wake; encoder press, next-button
+  and first-input control behavior remain unverified.
 - Runtime sleep and action-guard source corrections implemented, unit-tested and
   uploaded; physical wake behavior remains unverified. Component contract deferred until a coherent packet and update
   cadence are designed/tested. Version review: runtime source advanced, component

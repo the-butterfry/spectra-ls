@@ -1,5 +1,5 @@
 <!-- Description: Practical operations runbooks for docs parity, runtime validation, deployment proof, and rollback readiness. -->
-<!-- Version: 2026.12.11.3 -->
+<!-- Version: 2026.12.11.4 -->
 <!-- Last updated: 2026-12-11 -->
 
 # Operations Runbooks
@@ -76,6 +76,11 @@ The [paired build client](../../bin/esphome_spectra_build_ha.py) connects to the
   --configuration spectra_ls_system.yaml \
   --device <spectra-device-ip>
 ```
+
+Keep the authenticated sender dashboard running with its existing private
+configuration/identity directory. Approved trust persists there; recreating that
+identity requires operator pairing again. This workstation's sender remains
+running, but reboot autostart has not been configured or promised.
 
 The sender needs a staged self-contained copy of the active YAML and local
 dependencies. The existing private workstation wrappers stage these without

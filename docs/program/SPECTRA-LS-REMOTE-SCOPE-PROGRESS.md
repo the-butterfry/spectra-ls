@@ -1,5 +1,5 @@
 <!-- Description: Scope, progress tracking, and execution baseline for the Spectra LS Remote standalone ESPHome project. -->
-<!-- Version: 2026.12.11.2 -->
+<!-- Version: 2026.12.11.3 -->
 <!-- Last updated: 2026-12-11 -->
 
 # Spectra LS Remote — Scope and Progress
@@ -9,9 +9,10 @@
 > `esphome/spectra_ls_remote.yaml`; its center press mutes and its next button
 > uses the HA action path. A corrective slice is in progress: estimated charging
 > no longer blocks idle sleep and guard fallthrough is corrected and uploaded.
-> Encoder-turn wake has been observed. The pending target-bound volume/mute
+> Encoder-turn wake has been observed. The target-bound volume/mute
 > consumer requires a live HA route; offline cached writes are disabled rather
-> than guessing. Firmware deployment, button wake and control validation remain open.
+> than guessing. It is uploaded and reported a live route; button wake and
+> physical control validation remain open.
 
 ## Objective
 

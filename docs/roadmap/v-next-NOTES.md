@@ -1,5 +1,5 @@
 <!-- Description: v-next implementation notes for Spectra LS System hardware-first control plan and migration policy. -->
-<!-- Version: 2026.12.11.7 -->
+<!-- Version: 2026.12.11.8 -->
 <!-- Last updated: 2026-12-11 -->
 
 # v-next NOTES — Hardware-First Control Plan (Implementation Guide)
@@ -7,13 +7,16 @@
 Remote correction in progress: runtime guard and battery-sleep corrections are uploaded; C6 RTC wake-pin pull configuration and physical wake verification are in progress. Component route/volume coherence is deferred pending a verified joint contract; no source-of-truth change. P1 component routing remains authoritative, P2 parity remains open, P3 guarded dispatch is partially corrected. Component release metadata unchanged.
 
 Remote route Plan Delta: an additive HA packet binds the component's ready target,
-host and port to that target's volume/mute. The consumer is implemented in source,
-but deployment and live verification remain open; no route ownership changes.
+host and port to that target's volume/mute. The consumer has been uploaded and
+reported a live route; physical and target-switch verification remain open.
 Consumer Plan Delta: volume and mute will require a live, target-matched packet;
 the existing offline fallback is suspended because it cannot verify that its
 target or absolute state remains current. Direct TCP and the other controls remain.
-P1 component authority is unchanged; P2 implementation/validation is in progress;
+P1 component authority is unchanged; P2 physical/target-switch validation remains;
 P3 keeps direct dispatch. Component release metadata remains unchanged.
+Wake-input Plan Delta: startup input buffering was declined; volume/mute inputs
+before the live route is ready are not dispatched. P1 authority remains
+component-owned; P2 wake parity is pending; P3 remains TCP.
 
 > Scope: Hardware-driven UX redesign for Spectra LS Control Board v2.
 > Audience: Implementation agent working across RP2040 CircuitPython + ESPHome packages + HA helpers.

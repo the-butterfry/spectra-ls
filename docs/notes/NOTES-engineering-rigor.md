@@ -1,5 +1,5 @@
 <!-- Description: Engineering rigor baseline for custom-component migration decisions, contract inventory, and explicit tough-spot tracking. -->
-<!-- Version: 2026.12.11.7 -->
+<!-- Version: 2026.12.11.8 -->
 <!-- Last updated: 2026-12-11 -->
 
 # NOTES — Engineering Rigor Baseline
@@ -8,7 +8,7 @@
 
 ### Remote corrective slice inventory (2026-12-11)
 
-- Consumer update in progress: `sensor.spectra_ls_remote_control_packet` binds
+- Consumer update: `sensor.spectra_ls_remote_control_packet` binds
   component `sensor.component_active_target`, `sensor.component_control_hosts`,
   `sensor.component_control_port` and the selected player's volume/mute. Remote
   direct volume/mute uses that packet and verifies the active target; unavailable
@@ -16,9 +16,10 @@
   establish current target or absolute state, so it is suspended, not silently
   emulated. High: a locally queued TCP command is not player confirmation and a
   queued command can still be in flight during a target transition. P1 component
-  authority unchanged; P2 automated parity added, live validation pending; P3
-  direct dispatch retained. Runtime implementation in progress; component
-  checked/not applicable, release metadata unchanged.
+  authority unchanged; P2 automated parity added and live route observed, physical
+  and target-switch validation pending; P3 direct dispatch retained. Runtime
+  implemented and uploaded; component checked/not applicable, release metadata
+  unchanged.
 - The deployed remote consumes `sensor.component_active_target`,
   but reads route hosts/port from main-system ESP exports and volume from a fixed
   media player. `custom_components/spectra_ls/sensor.py` exports component
@@ -37,7 +38,7 @@
   and first-input control behavior remain unverified.
 - Runtime sleep and action-guard corrections were uploaded; encoder wake was
   observed but button wake remains unverified. The target-bound packet and
-  firmware consumer are tested in source; deployment and live parity are open.
+  firmware consumer are tested and uploaded; physical and target-switch parity are open.
   Version review: runtime source advanced, component release unchanged. P1 route
   authority unchanged; P2 live parity open; P3 delivery confirmation remains open.
 

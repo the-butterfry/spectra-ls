@@ -1,5 +1,5 @@
 <!-- Description: Practical operations runbooks for docs parity, runtime validation, deployment proof, and rollback readiness. -->
-<!-- Version: 2026.12.11.6 -->
+<!-- Version: 2026.12.11.7 -->
 <!-- Last updated: 2026-12-11 -->
 
 # Operations Runbooks
@@ -7,10 +7,10 @@
 Remote firmware corrections are in progress. The first sleep/guard slice has
 been uploaded; physical sleep/wake checks remain outstanding. Charging is
 estimated from voltage and is not proof of charger connection.
-The pending target-routing update blocks remote volume and mute when Home
+The target-routing update blocks remote volume and mute when Home
 Assistant or the selected target's route/state is unavailable; reconnect HA and
-wait for the remote transport mode to report `wifi_api_live`. This update is not
-deployed until its compile, OTA and live checks succeed.
+wait for the remote transport mode to report `wifi_api_live`. It has been
+uploaded and reported that mode; physical button-wake checks remain open.
 
 Use this page when something is broken and you want a clear next step, not a theory lecture.
 

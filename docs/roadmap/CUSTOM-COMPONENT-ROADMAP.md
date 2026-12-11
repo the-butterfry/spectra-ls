@@ -1,8 +1,13 @@
 <!-- Description: Specification and phased roadmap for the Spectra LS custom Home Assistant component developed in parallel with existing runtime. -->
-<!-- Version: 2026.12.11.3 -->
+<!-- Version: 2026.12.11.4 -->
 <!-- Last updated: 2026-12-11 -->
 
 # Spectra LS Custom Component — Specification + Roadmap
+
+Remote correction in progress: runtime sleep and action guards are corrected;
+component target/route/volume coherence remains deferred pending a joint contract
+and parity validation. Component release metadata remains unchanged; no ownership
+cutover is implied.
 
 ## AppleTV corrective slice (2026-12-11)
 

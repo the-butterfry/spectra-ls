@@ -1,10 +1,30 @@
 <!-- Description: Engineering rigor baseline for custom-component migration decisions, contract inventory, and explicit tough-spot tracking. -->
-<!-- Version: 2026.12.11.2 -->
+<!-- Version: 2026.12.11.3 -->
 <!-- Last updated: 2026-12-11 -->
 
 # NOTES — Engineering Rigor Baseline
 
 ## Intent (non-negotiable)
+
+### Remote corrective slice inventory (2026-12-11)
+
+- Runtime `esphome/spectra_ls_remote.yaml` consumes `sensor.component_active_target`,
+  but reads route hosts/port from main-system ESP exports and volume from a fixed
+  media player. `custom_components/spectra_ls/sensor.py` exports component
+  target, hosts, and port separately; `router.py` gates supported route capability.
+  HA observations show the unprefixed main-system host/port unavailable while
+  component route surfaces are present. Independent subscriptions and cached
+  routes are not a coherent target-bound packet.
+- High: fix target/route/volume coherence without changing the existing user's
+  target and gain tuning or adding unverified fallbacks. High: TCP queue success
+  is not delivery success and its recent-state table is shared across tasks.
+  Medium: deep-sleep GPIO1/GPIO2 levels and actual first-input wake behavior need
+  on-device evidence; GPIO7 is not currently a wake source.
+- Runtime sleep and action-guard source corrections implemented and unit-tested,
+  not deployed. Component contract deferred until a coherent packet and update
+  cadence are designed/tested. Version review: runtime source advanced, component
+  release unchanged. P1 route authority unchanged; P2 parity open; P3 dispatch
+  guard corrected but target coherence and delivery semantics remain open.
 
 ### AppleTV corrective slice inventory (2026-12-11)
 

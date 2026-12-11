@@ -1,6 +1,7 @@
 # Description: Standalone ESPHome config for Spectra LS Remote tabletop control box (encoder + transport buttons + battery telemetry).
-# Version: 2026.10.23.2
-# Last updated: 2026-10-23
+# Version: 2026.12.11.1
+# Last updated: 2026-12-11
+# PARITY DIRECTIVE: Review remote behavior and control contracts against the component and version metadata in the same slice.
 # Notes:
 # - BLE transport removed; control lane is direct Wi-Fi/TCP.
 # - Battery voltage telemetry assumes the physical divider network is present on the ADC input; keep `battery_divider_ratio` aligned to the actual resistor pair.
@@ -28,7 +29,7 @@ substitutions:
   remote_control_port_sensor_prefixed: sensor.living_room_spectra_ls_system_esp_control_port
   remote_source_sensor: sensor.component_now_playing_source
   remote_now_playing_state_sensor: sensor.component_now_playing_state
-  remote_active_volume_sensor: sensor.component_now_playing_volume
+  remote_active_volume_sensor: media_player.kitchen_wiim
   remote_volume_acceleration_helper: input_boolean.spectra_ls_remote_volume_acceleration
   remote_direct_control_default_port: "8899"
 
@@ -47,6 +48,7 @@ substitutions:
   remote_volume_step_slow_pct: "2"
   remote_volume_step_fast_pct: "2"
   remote_volume_step_fast_window_ms: "320"
+  remote_volume_reanchor_idle_ms: "1800"
   remote_encoder_emit_gate_ms: "30"
   remote_encoder_same_dir_lock_ms: "35"
   remote_encoder_max_detents_per_emit: "4"
@@ -115,6 +117,8 @@ esp32:
   variant: esp32c6
   framework:
     type: esp-idf
+    advanced:
+      flash_chip: generic
 
 logger:
   level: WARN
@@ -130,7 +134,9 @@ ota:
 wifi:
   ssid: ${wifi_ssid}
   password: ${wifi_password}
-  fast_connect: true
+  fast_connect:
+    enabled: true
+    storage: rtc
   power_save_mode: NONE
   manual_ip:
     static_ip: 192.168.10.41
@@ -148,6 +154,8 @@ deep_sleep:
       - number: ${encoder_press_pin}
         allow_other_uses: true
       - number: ${encoder_pin_a}
+        allow_other_uses: true
+      - number: ${next_button_pin}
         allow_other_uses: true
     mode: ANY_LOW
 
@@ -212,6 +220,14 @@ globals:
     type: float
     restore_value: no
     initial_value: "0.5"
+  - id: remote_volume_action_allowed
+    type: bool
+    restore_value: no
+    initial_value: "false"
+  - id: remote_next_action_allowed
+    type: bool
+    restore_value: no
+    initial_value: "false"
   - id: remote_route_host_last_valid
     type: std::string
     restore_value: yes
@@ -493,9 +509,8 @@ sensor:
             int detents = abs(delta);
             if (detents < 1) detents = 1;
 
-            // Backup-stable policy: one physical callback emits one logical detent step.
-            // Prevents bursty quadrature deltas from causing multi-step loudness jumps.
-            if (detents > 1) detents = 1;
+            const int max_detents = (int) ${remote_encoder_max_detents_per_emit};
+            if (detents > max_detents) detents = max_detents;
 
             if ((now - id(remote_last_encoder_emit_ms)) < (uint32_t) ${remote_encoder_emit_gate_ms}) {
               return;
@@ -578,15 +593,13 @@ sensor:
           id(remote_battery_voltage_last_ms) = now;
 
           const bool rising = dt_ms >= 15000 && dv >= ${battery_charge_rise_min_delta_v};
-          const bool falling = dt_ms >= 15000 && dv <= -${battery_charge_rise_min_delta_v};
-          const bool high_hold = v >= ${battery_charge_hold_min_v};
           const bool unplug_drop = dt_ms >= 10000 && dv <= -0.10f && v <= ${battery_charge_release_v};
 
           if (rising) {
             int c = id(remote_battery_charge_rise_count);
             if (c < 8) c += 1;
             id(remote_battery_charge_rise_count) = c;
-          } else if (falling) {
+          } else {
             id(remote_battery_charge_rise_count) = 0;
           }
 
@@ -604,7 +617,7 @@ sensor:
 
           const bool rise_confirmed = id(remote_battery_charge_rise_count) >= (int) ${battery_charge_rise_confirm_samples};
 
-          if (rise_confirmed || high_hold) {
+          if (rise_confirmed) {
             id(remote_battery_charge_seen_ms) = now;
           }
 
@@ -617,7 +630,7 @@ sensor:
           if (id(remote_battery_charge_seen_ms) != 0) {
             const bool seen_recent = (now - id(remote_battery_charge_seen_ms)) <= (uint32_t) ${battery_charge_hold_timeout_ms};
             const bool charge_like_voltage = v >= ${battery_charge_release_v};
-            charging_est = rise_confirmed || high_hold || (seen_recent && charge_like_voltage);
+            charging_est = rise_confirmed || (seen_recent && charge_like_voltage);
           }
           if (charging_est) {
             id(remote_full_unplug_hold_until_ms) = 0;
@@ -811,12 +824,22 @@ sensor:
   - platform: homeassistant
     id: remote_active_volume_pct
     entity_id: ${remote_active_volume_sensor}
+    attribute: volume_level
     internal: true
     on_value:
       - lambda: |-
-          const float sensed_pct = x;
+          float sensed_pct = x;
+          // Accept both 0..1 (media_player volume_level) and 0..100 sensor shapes.
+          if (sensed_pct >= 0.0f && sensed_pct <= 1.0f) {
+            sensed_pct *= 100.0f;
+          }
           if (sensed_pct >= 0.0f && sensed_pct <= 100.0f) {
             id(remote_last_volume_sensor_ms) = millis();
+              const uint32_t now = millis();
+              const uint32_t since_local_step_ms = now - id(remote_last_volume_step_ms);
+              if (since_local_step_ms >= (uint32_t) ${remote_volume_reanchor_idle_ms}) {
+                id(remote_volume_level_shadow) = sensed_pct / 100.0f;
+              }
           }
 
 binary_sensor:
@@ -825,6 +848,18 @@ binary_sensor:
     id: remote_api_status
     device_class: connectivity
     entity_category: diagnostic
+
+  - platform: gpio
+    name: "Remote Encoder Wake Held"
+    id: remote_encoder_wake_held
+    entity_category: diagnostic
+    pin:
+      number: ${encoder_pin_a}
+      allow_other_uses: true
+      mode:
+        input: true
+        pullup: true
+      inverted: true
 
   - platform: homeassistant
     id: remote_volume_acceleration_enabled
@@ -877,6 +912,7 @@ binary_sensor:
     name: "Remote Next Track Button"
     pin:
       number: ${next_button_pin}
+      allow_other_uses: true
       mode:
         input: true
         pullup: true
@@ -1085,6 +1121,7 @@ script:
     then:
       - script.execute: remote_note_input
       - lambda: |-
+          id(remote_volume_action_allowed) = false;
           const bool has_cached_route = !id(remote_route_hosts_last_valid).empty() || !id(remote_route_host_last_valid).empty();
           const bool allow_direct = ${remote_direct_transport_enabled} ||
                                     (${remote_control_center_offline_direct_fallback} && !id(remote_ha_api).is_connected() && has_cached_route);
@@ -1135,19 +1172,29 @@ script:
           }
 
           if (id(remote_active_volume_pct).has_state()) {
-            const float sensor_pct = id(remote_active_volume_pct).state;
+            float sensor_pct = id(remote_active_volume_pct).state;
+            if (sensor_pct >= 0.0f && sensor_pct <= 1.0f) {
+              sensor_pct *= 100.0f;
+            }
             const uint32_t sensor_age_ms = now - id(remote_last_volume_sensor_ms);
+            const uint32_t since_local_step_ms = now - id(remote_last_volume_step_ms);
             const uint32_t interaction_age_ms = now - id(remote_last_encoder_interaction_ms);
             const uint32_t local_step_age_ms = now - id(remote_last_volume_step_ms);
-            if (sensor_pct >= 0.0f && sensor_pct <= 100.0f && sensor_age_ms <= 1000) {
+            if (sensor_pct >= 0.0f && sensor_pct <= 100.0f) {
+              // First detent after idle should anchor to live volume (pot/other surface may have moved it).
+              // Use current HA state even when not sub-second fresh to avoid stale-shadow jumps.
+              if (since_local_step_ms >= (uint32_t) ${remote_volume_reanchor_idle_ms} && sensor_age_ms <= 15000) {
+                current_pct = sensor_pct;
+                id(remote_volume_level_shadow) = sensor_pct / 100.0f;
+              }
               // During active knob motion, only allow small drift correction from HA sensor
               // to avoid abrupt rebasing/jumps from lagged state echoes.
-              if (interaction_age_ms <= 2000 || local_step_age_ms <= 4000) {
+              else if (sensor_age_ms <= 1000 && (interaction_age_ms <= 2000 || local_step_age_ms <= 4000)) {
                 if (fabsf(sensor_pct - current_pct) <= 8.0f) {
                   current_pct = sensor_pct;
                   id(remote_volume_level_shadow) = sensor_pct / 100.0f;
                 }
-              } else {
+              } else if (sensor_age_ms <= 1000) {
                 // In idle windows, permit bounded re-anchor only.
                 if (fabsf(sensor_pct - current_pct) <= 15.0f) {
                   current_pct = sensor_pct;
@@ -1190,7 +1237,9 @@ script:
 
           ESP_LOGD("remote", "volume_up request target='%s' current_pct=%.1f next_pct=%.1f step_pct=%.1f accel=%d turn_ms=%lu route_host='%s' route_hosts='%s' route_port='%s'", id(remote_resolved_target).c_str(), current_pct, next_pct, step_pct, accel_enabled ? 1 : 0, (unsigned long) turn_interval_ms, route_host.c_str(), route_hosts.c_str(), route_port.c_str());
           id(remote_last_volume_step_ms) = now;
+          id(remote_volume_action_allowed) = true;
       - lambda: |-
+          if (!id(remote_volume_action_allowed)) return;
           auto to_lower = [](std::string value) {
             for (auto &c : value) c = (char) ::tolower(c);
             return value;
@@ -1253,6 +1302,7 @@ script:
     then:
       - script.execute: remote_note_input
       - lambda: |-
+          id(remote_volume_action_allowed) = false;
           const bool has_cached_route = !id(remote_route_hosts_last_valid).empty() || !id(remote_route_host_last_valid).empty();
           const bool allow_direct = ${remote_direct_transport_enabled} ||
                                     (${remote_control_center_offline_direct_fallback} && !id(remote_ha_api).is_connected() && has_cached_route);
@@ -1303,17 +1353,27 @@ script:
           }
 
           if (id(remote_active_volume_pct).has_state()) {
-            const float sensor_pct = id(remote_active_volume_pct).state;
+            float sensor_pct = id(remote_active_volume_pct).state;
+            if (sensor_pct >= 0.0f && sensor_pct <= 1.0f) {
+              sensor_pct *= 100.0f;
+            }
             const uint32_t sensor_age_ms = now - id(remote_last_volume_sensor_ms);
+            const uint32_t since_local_step_ms = now - id(remote_last_volume_step_ms);
             const uint32_t interaction_age_ms = now - id(remote_last_encoder_interaction_ms);
             const uint32_t local_step_age_ms = now - id(remote_last_volume_step_ms);
-            if (sensor_pct >= 0.0f && sensor_pct <= 100.0f && sensor_age_ms <= 1000) {
-              if (interaction_age_ms <= 2000 || local_step_age_ms <= 4000) {
+            if (sensor_pct >= 0.0f && sensor_pct <= 100.0f) {
+              // First detent after idle should anchor to live volume (pot/other surface may have moved it).
+              // Use current HA state even when not sub-second fresh to avoid stale-shadow jumps.
+              if (since_local_step_ms >= (uint32_t) ${remote_volume_reanchor_idle_ms} && sensor_age_ms <= 15000) {
+                current_pct = sensor_pct;
+                id(remote_volume_level_shadow) = sensor_pct / 100.0f;
+              }
+              else if (sensor_age_ms <= 1000 && (interaction_age_ms <= 2000 || local_step_age_ms <= 4000)) {
                 if (fabsf(sensor_pct - current_pct) <= 8.0f) {
                   current_pct = sensor_pct;
                   id(remote_volume_level_shadow) = sensor_pct / 100.0f;
                 }
-              } else {
+              } else if (sensor_age_ms <= 1000) {
                 if (fabsf(sensor_pct - current_pct) <= 15.0f) {
                   current_pct = sensor_pct;
                   id(remote_volume_level_shadow) = sensor_pct / 100.0f;
@@ -1355,7 +1415,9 @@ script:
 
           ESP_LOGD("remote", "volume_down request target='%s' current_pct=%.1f next_pct=%.1f step_pct=%.1f accel=%d turn_ms=%lu route_host='%s' route_hosts='%s' route_port='%s'", id(remote_resolved_target).c_str(), current_pct, next_pct, step_pct, accel_enabled ? 1 : 0, (unsigned long) turn_interval_ms, route_host.c_str(), route_hosts.c_str(), route_port.c_str());
           id(remote_last_volume_step_ms) = now;
+          id(remote_volume_action_allowed) = true;
       - lambda: |-
+          if (!id(remote_volume_action_allowed)) return;
           auto to_lower = [](std::string value) {
             for (auto &c : value) c = (char) ::tolower(c);
             return value;
@@ -1496,6 +1558,7 @@ script:
     then:
       - script.execute: remote_note_input
       - lambda: |-
+          id(remote_next_action_allowed) = false;
           const bool has_cached_route = !id(remote_route_hosts_last_valid).empty() || !id(remote_route_host_last_valid).empty();
           const bool allow_direct = ${remote_direct_transport_enabled} ||
                                     (${remote_control_center_offline_direct_fallback} && !id(remote_ha_api).is_connected() && has_cached_route);
@@ -1552,11 +1615,16 @@ script:
 
           id(remote_resolved_target) = target;
           id(remote_last_transport_ms) = now;
-      - homeassistant.action:
-          action: media_player.media_next_track
-          data:
-            entity_id: !lambda |-
-              return id(remote_resolved_target);
+          id(remote_next_action_allowed) = true;
+      - if:
+          condition:
+            lambda: 'return id(remote_next_action_allowed);'
+          then:
+            - homeassistant.action:
+                action: media_player.media_next_track
+                data:
+                  entity_id: !lambda |-
+                    return id(remote_resolved_target);
 
 interval:
   - interval: 1s
@@ -1576,6 +1644,8 @@ interval:
             lambda: |-
               if (!${remote_has_battery}) return false;
               if (!${remote_deep_sleep_enabled}) return false;
+              if (id(remote_encoder_press_button).state || id(remote_next_track_button).state ||
+                  id(remote_encoder_wake_held).state) return false;
 
               const uint32_t tick = millis();
 
@@ -1584,9 +1654,6 @@ interval:
                       ? id(remote_last_encoder_interaction_ms)
                       : id(remote_last_input_ms);
               const uint32_t idle = tick - last_activity_ms;
-              if (id(remote_battery_charging_estimated)) {
-                return false;
-              }
               return idle >= (uint32_t) ${remote_idle_sleep_ms};
           then:
             - logger.log:

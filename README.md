@@ -1,5 +1,5 @@
 <!-- Description: End-user overview for the Spectra L/S Home Assistant + ESPHome system. -->
-<!-- Version: 2026.12.11.3 -->
+<!-- Version: 2026.12.11.4 -->
 <!-- Last updated: 2026-12-11 -->
 
 # Spectra L/S
@@ -36,6 +36,9 @@ Builds can run through a fingerprint-verified, paired Home Assistant ESPHome
 Device Builder. The routine checks the actual remote job and records its version
 instead of enforcing a hardcoded local compiler-version pin.
 See [HA builder workflow](docs/wiki/Operations-Runbooks.md#ha-esphome-builder).
+
+The separate battery remote is undergoing sleep and control reliability
+corrections; see [remote progress](docs/program/SPECTRA-LS-REMOTE-SCOPE-PROGRESS.md).
 
 ## Who this is for right now
 

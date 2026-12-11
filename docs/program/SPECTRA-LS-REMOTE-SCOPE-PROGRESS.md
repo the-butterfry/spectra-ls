@@ -1,8 +1,16 @@
 <!-- Description: Scope, progress tracking, and execution baseline for the Spectra LS Remote standalone ESPHome project. -->
-<!-- Version: 2026.07.04.3 -->
-<!-- Last updated: 2026-07-04 -->
+<!-- Version: 2026.12.11.1 -->
+<!-- Last updated: 2026-12-11 -->
 
 # Spectra LS Remote — Scope and Progress
+
+> Historical plan: the sections below describe the earlier S3/BLE/play-pause
+> proposal, not the current ESP32-C6/Wi-Fi remote. The active source is
+> `esphome/spectra_ls_remote.yaml`; its center press mutes and its next button
+> uses the HA action path. A corrective slice is in progress: estimated charging
+> no longer blocks idle sleep and guard fallthrough is corrected in source, but
+> device deployment, wake behavior, and coherent target/route/volume handling
+> are not yet verified.
 
 ## Objective
 

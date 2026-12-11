@@ -1,8 +1,12 @@
 <!-- Description: Practical operations runbooks for docs parity, runtime validation, deployment proof, and rollback readiness. -->
-<!-- Version: 2026.12.11.4 -->
+<!-- Version: 2026.12.11.5 -->
 <!-- Last updated: 2026-12-11 -->
 
 # Operations Runbooks
+
+Remote firmware corrections are in progress and are not deployed until build,
+OTA, and physical sleep/wake checks are recorded in the changelog. Charging is
+estimated from voltage and is not proof of charger connection.
 
 Use this page when something is broken and you want a clear next step, not a theory lecture.
 

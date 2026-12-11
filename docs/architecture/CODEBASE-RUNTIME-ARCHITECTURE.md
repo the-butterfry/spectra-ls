@@ -1,5 +1,5 @@
 <!-- Description: Retroactive architecture and feature documentation for the active Spectra LS ESPHome runtime codebase. -->
-<!-- Version: 2026.12.11.3 -->
+<!-- Version: 2026.12.11.4 -->
 <!-- Last updated: 2026-12-11 -->
 
 # Spectra LS Runtime Architecture (Retroactive Baseline)
@@ -9,6 +9,13 @@
 This document captures the **current active runtime architecture** for `esphome/spectra_ls_system` so future changes can be made against a stable, explicit baseline.
 
 Entry point: `esphome/spectra_ls_system.yaml`
+
+The standalone C6 remote has a separate firmware entry point,
+`esphome/spectra_ls_remote.yaml`. Source corrections in progress remove
+charge-estimate-based sleep inhibition and gate guarded actions; they have not
+been deployed. Current target, host and volume inputs are not an atomic
+target-bound contract. Component-route coherence, delivery acknowledgment and
+physical wake validation remain open; see the engineering-rigor inventory.
 
 ## Paired HA Device Builder build route
 

@@ -1,5 +1,5 @@
 <!-- Description: Retroactive architecture and feature documentation for the active Spectra LS ESPHome runtime codebase. -->
-<!-- Version: 2026.12.11.15 -->
+<!-- Version: 2026.12.11.16 -->
 <!-- Last updated: 2026-12-11 -->
 
 # Spectra LS Runtime Architecture (Retroactive Baseline)
@@ -19,8 +19,8 @@ validation remain open; see the engineering-rigor inventory.
 Before entering EXT1 sleep, the corrected C6 remote configures RTC-domain pull-ups on the
 encoder phase and encoder press; GPIO configuration errors block sleep and are
 logged. Following an operator-reported encoder turn, an EXT1 wake identified
-the encoder phase (GPIO2) after about 99 seconds asleep. Encoder-press wake and
-post-wake control testing remain open. The operator confirms there is no
+the encoder phase (GPIO2) after about 99 seconds asleep. The operator reports
+mute works; a distinct GPIO1 press-wake remains unverified. There is no
 dedicated next-track button, so the fictitious GPIO7 input and wake path were
 removed and the correction uploaded.
 The remote's TCP worker separates producer queue metadata from its send history.
@@ -37,7 +37,7 @@ is suspended. The snapshot is also invalidated when the HA client disconnects
 while another API state subscriber remains. Direct TCP is retained. Packet changes may follow a command, so
 local shadow state avoids rebasing on a recent echo. Queuing and local socket
 writes are not player acknowledgment. The uploaded remote reported `wifi_api_live`;
-physical control and target-switch parity remain open. Component authority and
+live target-switch parity remains open. Component authority and
 release metadata are unchanged.
 
 ## Paired HA Device Builder build route

@@ -1,10 +1,12 @@
 <!-- Description: Repository changelog for Home Assistant + ESPHome work. -->
-<!-- Version: 2026.12.11.9 -->
+<!-- Version: 2026.12.11.10 -->
 <!-- Last updated: 2026-12-11 -->
 # Changelog
 
 ## 2026-12-11
 
+- Remote TCP reliability slice (in progress): separate worker-owned send history from synchronized producer/worker queue metadata, reject a full queue rather than silently discarding an older command, and report worker send failures. Queue acceptance is not device acknowledgment. Runtime track: implementation in progress; component track: not applicable to this direct socket worker, with target/route parity still deferred. Version review: remote transport source advances; component release unchanged. P1 route authority unchanged; P2 target/route parity open; P3 direct transport reliability in progress. README parity: no intended operator contract change.
+- Remote source reproducibility: the tracked remote YAML includes `arylic_tcp_remote.h`, but that header was ignored and absent from Git. Track the portable header and explicitly allow both remote source files in the ESPHome ignore policy; deployment-specific secrets and other ignored files remain excluded.
 - Remote C6 sleep-pin experiment: configure RTC-domain pull-ups for the existing encoder-turn, encoder-press, and next-button EXT1 inputs before sleep; ESP-IDF 5.5.6 uses separate C6 digital and RTC GPIO configuration. Abort sleep and report an error if configuration fails. This addresses a concrete configuration gap, but the unidentified immediate-wake cause and physical wake behavior must still be verified. Runtime track: implementation in progress; component track: not applicable to GPIO hardware, target/route parity still deferred. Version review: remote firmware advances; component release unchanged. P1 route authority unchanged; P2 route parity open; P3 wake policy retains all three inputs. README parity: no intended user-facing contract change.
 - Remote C6 experiment evidence: paired compile `4a36452d0b0d` succeeded, upload `44bdaffdeee8` reported `OTA successful`, and the early wake diagnostic recorded EXT1 GPIO2 (`cause=3 ext1=0x4`). A later sleep remained disconnected for over a minute. Whether that GPIO2 wake was a deliberate encoder turn is unknown; physical turn/press/next-button and full control behavior still require verification.
 - Operator then reported turning the encoder; HA history showed the remote reconnecting after about 99 seconds asleep with EXT1 GPIO2 (`cause=3 ext1=0x4`). This supports encoder-turn wake; encoder press, next-button wake and post-wake control behavior remain unverified.

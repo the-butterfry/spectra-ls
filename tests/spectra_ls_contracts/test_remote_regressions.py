@@ -1,5 +1,5 @@
 # Description: Exercise remote sleep and guarded actions from the ESPHome YAML.
-# Version: 2026.12.11.2
+# Version: 2026.12.11.3
 # Last updated: 2026-12-11
 
 from pathlib import Path
@@ -55,6 +55,7 @@ class RemoteRegressionTests(unittest.TestCase):
         next_steps = scripts["remote_next_track_guarded"]["then"]
         next_guard = next_steps[1]["lambda"]
         next_condition = next_steps[2]["if"]["condition"]["lambda"]
+        mute = scripts["remote_mute_guarded"]["then"][1]["lambda"]
         volume_functions = []
         for direction in ("up", "down"):
             steps = scripts[f"remote_volume_{direction}_guarded"]["then"]
@@ -102,8 +103,10 @@ Switch remote_volume_acceleration_enabled;
 Switch remote_encoder_press_button, remote_next_track_button, remote_encoder_wake_held;
 Api remote_ha_api;
 int sends = 0;
+bool queue_succeeds = true;
 namespace esphome { namespace arylic_tcp {
-bool send_volume_multi(const std::string &, uint16_t, int) { ++sends; return true; }
+bool send_volume_multi(const std::string &, uint16_t, int) { ++sends; return queue_succeeds; }
+bool send_mute_multi(const std::string &, uint16_t, bool) { ++sends; return queue_succeeds; }
 } }
 """ + globals_code + "\n"
         source += f"void sample(float x) {{ {expand(battery)} }}\n"
@@ -111,6 +114,7 @@ bool send_volume_multi(const std::string &, uint16_t, int) { ++sends; return tru
         source += f"bool configure_wake_pins() {{ {expand(wake_pins)} }}\n"
         source += f"void next_guard() {{ {expand(next_guard)} }}\n"
         source += f"bool next_allowed() {{ {expand(next_condition)} }}\n"
+        source += f"void mute() {{ {expand(mute)} }}\n"
         source += "\n".join(volume_functions)
         source += """
 int main() {
@@ -157,12 +161,147 @@ int main() {
   clock_ms += 100;
   volume_up(1);
   assert(sends == 1);
+  clock_ms += 100;
+  remote_last_encoder_turn_interval_ms = 50;
+  const float shadow_before_failure = remote_volume_level_shadow;
+  queue_succeeds = false;
+  volume_up(1);
+  assert(remote_volume_level_shadow == shadow_before_failure);
+  clock_ms += 300;
+  mute();
+  assert(!remote_mute_state);
+  clock_ms += 300;
+  queue_succeeds = true;
+  mute();
+  assert(remote_mute_state);
+  clock_ms += 300;
+  remote_control_hosts.state = "";
+  const float shadow_before_missing_route = remote_volume_level_shadow;
+  const int sends_before_missing_route = sends;
+  volume_down(1);
+  assert(remote_volume_level_shadow == shadow_before_missing_route);
+  assert(sends == sends_before_missing_route);
 }
 """
         with tempfile.TemporaryDirectory(prefix="spectra-remote-test-") as directory:
             executable = Path(directory) / "remote-test"
             subprocess.run(
                 ["g++", "-std=c++17", "-x", "c++", "-", "-o", str(executable)],
+                input=source,
+                text=True,
+                check=True,
+            )
+            subprocess.run([str(executable)], check=True)
+
+    def test_tcp_queue_preserves_pending_commands_and_reports_failures(self):
+        headers = {
+            "esphome.h": """
+#pragma once
+#include <cstdint>
+#include <cstdio>
+uint32_t millis();
+void test_warn(const char *);
+#define ESP_LOGW(tag, format, ...) test_warn(format)
+#define ESP_LOGI(...) ((void)0)
+#define ESP_LOGD(...) ((void)0)
+""",
+            "lwip/sockets.h": "#pragma once\n#include <sys/socket.h>\n#include <sys/select.h>\n",
+            "freertos/FreeRTOS.h": """
+#pragma once
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <mutex>
+#include <vector>
+using UBaseType_t = unsigned;
+struct FakeQueue { size_t capacity, item_size; std::deque<std::vector<char>> items; };
+using QueueHandle_t = FakeQueue *;
+using TaskHandle_t = void *;
+using SemaphoreHandle_t = std::mutex *;
+constexpr int pdTRUE = 1, pdPASS = 1, portMAX_DELAY = -1;
+#define pdMS_TO_TICKS(ms) (ms)
+""",
+            "freertos/queue.h": """
+#pragma once
+#include "FreeRTOS.h"
+#include <cstring>
+struct QueueDrained {};
+inline QueueHandle_t xQueueCreate(size_t n, size_t size) { return new FakeQueue{n, size, {}}; }
+inline int xQueueSend(QueueHandle_t q, const void *item, int) {
+  if (q->items.size() >= q->capacity) return 0;
+  const char *p = static_cast<const char *>(item);
+  q->items.emplace_back(p, p + q->item_size);
+  return pdTRUE;
+}
+inline int xQueueReceive(QueueHandle_t q, void *item, int wait) {
+  if (q->items.empty()) { if (wait == portMAX_DELAY) throw QueueDrained{}; return 0; }
+  std::memcpy(item, q->items.front().data(), q->item_size);
+  q->items.pop_front();
+  return pdTRUE;
+}
+""",
+            "freertos/semphr.h": """
+#pragma once
+#include "FreeRTOS.h"
+inline SemaphoreHandle_t xSemaphoreCreateMutex() { return new std::mutex; }
+inline int xSemaphoreTake(SemaphoreHandle_t mutex, int) { mutex->lock(); return pdTRUE; }
+inline int xSemaphoreGive(SemaphoreHandle_t mutex) { mutex->unlock(); return pdTRUE; }
+""",
+            "freertos/task.h": """
+#pragma once
+#include "FreeRTOS.h"
+inline int xTaskCreate(void (*)(void *), const char *, unsigned, void *, unsigned, TaskHandle_t *task) {
+  *task = reinterpret_cast<void *>(1); return pdPASS;
+}
+inline void vTaskDelay(int) {}
+""",
+        }
+        source = """
+#include <cassert>
+#include <cstring>
+#include <cstdint>
+uint32_t clock_ms = 100;
+uint32_t millis() { return clock_ms; }
+int failed_commands = 0;
+void test_warn(const char *format) {
+  if (std::strstr(format, "queued command failed")) ++failed_commands;
+}
+#define REMOTE_ARYLIC_TCP_QUEUE_LEN 2
+#include "arylic_tcp_remote.h"
+using namespace esphome::arylic_tcp;
+int main() {
+  assert(send_volume("first", 8899, 10));
+  assert(!send_volume_multi("second,third", 8899, 20));
+  assert(arylic_tcp_queue->items.size() == 2);
+  assert(!send_volume("first", 8899, 30));
+  xSemaphoreTake(arylic_tcp_pending_mutex, portMAX_DELAY);
+  auto *pending = find_pending("first", 8899, false);
+  assert(pending && std::strstr(pending->last_payload, "VOL:10"));
+  assert(find_pending("third", 8899, false) == nullptr);
+  xSemaphoreGive(arylic_tcp_pending_mutex);
+  ArylicTcpItem item{};
+  assert(xQueueReceive(arylic_tcp_queue, &item, 0) == pdTRUE);
+  assert(std::strcmp(item.host, "first") == 0);
+  assert(xQueueReceive(arylic_tcp_queue, &item, 0) == pdTRUE);
+  assert(std::strcmp(item.host, "second") == 0);
+  assert(send_mute("not-an-ip", 8899, true));
+  try { arylic_tcp_worker(nullptr); } catch (const QueueDrained &) {}
+  assert(failed_commands == 1);
+  assert(arylic_tcp_queued.load() == 3);
+  assert(arylic_tcp_failed.load() == 1);
+  assert(arylic_tcp_written.load() == 0);
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="spectra-remote-tcp-test-") as directory:
+            root = Path(directory)
+            for name, content in headers.items():
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(content)
+            executable = root / "remote-tcp-test"
+            subprocess.run(
+                ["g++", "-std=c++17", "-pthread", "-I", str(root), "-I", str(ROOT / "esphome"),
+                 "-x", "c++", "-", "-o", str(executable)],
                 input=source,
                 text=True,
                 check=True,

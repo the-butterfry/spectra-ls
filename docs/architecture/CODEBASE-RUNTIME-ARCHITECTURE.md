@@ -1,5 +1,5 @@
 <!-- Description: Retroactive architecture and feature documentation for the active Spectra LS ESPHome runtime codebase. -->
-<!-- Version: 2026.12.11.7 -->
+<!-- Version: 2026.12.11.8 -->
 <!-- Last updated: 2026-12-11 -->
 
 # Spectra LS Runtime Architecture (Retroactive Baseline)
@@ -21,6 +21,10 @@ encoder phase and both buttons; GPIO configuration errors block sleep and are
 logged. Following an operator-reported encoder turn, an EXT1 wake identified
 the encoder phase (GPIO2) after about 99 seconds asleep. Button wake and
 post-wake control testing remain open.
+The remote's TCP worker separates producer queue metadata from its send history.
+A full queue rejects the new command instead of discarding an earlier one.
+Per-boot diagnostic counts distinguish queued, locally written, failed and
+dropped commands; a socket write is not confirmation that the player acted.
 
 ## Paired HA Device Builder build route
 

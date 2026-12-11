@@ -1,5 +1,5 @@
 # Description: Standalone ESPHome config for Spectra LS Remote tabletop control box (encoder + transport buttons + battery telemetry).
-# Version: 2026.12.11.5
+# Version: 2026.12.11.6
 # Last updated: 2026-12-11
 # PARITY DIRECTIVE: Review remote behavior and control contracts against the component and version metadata in the same slice.
 # Notes:
@@ -356,6 +356,19 @@ globals:
     initial_value: "false"
 
 text_sensor:
+  - platform: template
+    name: "Remote TCP Queue Status"
+    entity_category: diagnostic
+    update_interval: 30s
+    lambda: |-
+      char value[96];
+      snprintf(value, sizeof(value), "queued=%lu written=%lu failed=%lu dropped=%lu",
+               (unsigned long) esphome::arylic_tcp::arylic_tcp_queued.load(std::memory_order_relaxed),
+               (unsigned long) esphome::arylic_tcp::arylic_tcp_written.load(std::memory_order_relaxed),
+               (unsigned long) esphome::arylic_tcp::arylic_tcp_failed.load(std::memory_order_relaxed),
+               (unsigned long) esphome::arylic_tcp::arylic_tcp_dropped.load(std::memory_order_relaxed));
+      return {value};
+
   - platform: template
     name: "Remote Wake Cause"
     entity_category: diagnostic
@@ -1302,6 +1315,7 @@ script:
 
           if (is_unresolved(route_hosts)) {
             ESP_LOGW("remote", "volume_up direct send blocked: no route hosts (target='%s')", id(remote_resolved_target).c_str());
+            id(remote_volume_level_shadow) = id(remote_volume_level_shadow_before_send);
             return;
           }
 
@@ -1309,17 +1323,11 @@ script:
           if (target_volume < 0) target_volume = 0;
           if (target_volume > 100) target_volume = 100;
 
-          const bool ok = esphome::arylic_tcp::send_volume_multi(route_hosts, (uint16_t) route_port, target_volume);
-          if (!ok) {
-            const uint32_t turn_interval_ms = id(remote_last_encoder_turn_interval_ms);
-            // Keep optimistic shadow during fast detent bursts so intent can
-            // continue accumulating through transient timeout windows.
-            // For isolated/slower failures, preserve conservative rollback.
-            if (turn_interval_ms > 250) {
-              id(remote_volume_level_shadow) = id(remote_volume_level_shadow_before_send);
-            }
+          const bool queued = esphome::arylic_tcp::send_volume_multi(route_hosts, (uint16_t) route_port, target_volume);
+          if (!queued) {
+            id(remote_volume_level_shadow) = id(remote_volume_level_shadow_before_send);
           }
-          ESP_LOGD("remote", "volume_up direct send hosts='%s' port=%d target='%s' vol=%d ok=%d", route_hosts.c_str(), route_port, id(remote_resolved_target).c_str(), target_volume, ok ? 1 : 0);
+          ESP_LOGD("remote", "volume_up queue hosts='%s' port=%d target='%s' vol=%d queued=%d", route_hosts.c_str(), route_port, id(remote_resolved_target).c_str(), target_volume, queued ? 1 : 0);
 
   - id: remote_volume_down_guarded
     mode: queued
@@ -1480,6 +1488,7 @@ script:
 
           if (is_unresolved(route_hosts)) {
             ESP_LOGW("remote", "volume_down direct send blocked: no route hosts (target='%s')", id(remote_resolved_target).c_str());
+            id(remote_volume_level_shadow) = id(remote_volume_level_shadow_before_send);
             return;
           }
 
@@ -1487,14 +1496,11 @@ script:
           if (target_volume < 0) target_volume = 0;
           if (target_volume > 100) target_volume = 100;
 
-          const bool ok = esphome::arylic_tcp::send_volume_multi(route_hosts, (uint16_t) route_port, target_volume);
-          if (!ok) {
-            const uint32_t turn_interval_ms = id(remote_last_encoder_turn_interval_ms);
-            if (turn_interval_ms > 250) {
-              id(remote_volume_level_shadow) = id(remote_volume_level_shadow_before_send);
-            }
+          const bool queued = esphome::arylic_tcp::send_volume_multi(route_hosts, (uint16_t) route_port, target_volume);
+          if (!queued) {
+            id(remote_volume_level_shadow) = id(remote_volume_level_shadow_before_send);
           }
-          ESP_LOGD("remote", "volume_down direct send hosts='%s' port=%d target='%s' vol=%d ok=%d", route_hosts.c_str(), route_port, id(remote_resolved_target).c_str(), target_volume, ok ? 1 : 0);
+          ESP_LOGD("remote", "volume_down queue hosts='%s' port=%d target='%s' vol=%d queued=%d", route_hosts.c_str(), route_port, id(remote_resolved_target).c_str(), target_volume, queued ? 1 : 0);
 
   - id: remote_mute_guarded
     mode: restart
@@ -1547,7 +1553,7 @@ script:
 
           id(remote_resolved_target) = target;
           id(remote_last_mute_ms) = now;
-          id(remote_mute_state) = !id(remote_mute_state);
+          const bool requested_mute = !id(remote_mute_state);
 
           std::string route_hosts = id(remote_control_hosts).has_state() ? id(remote_control_hosts).state.c_str() : "";
           if (is_unresolved(route_hosts)) route_hosts = id(remote_control_hosts_prefixed).has_state() ? id(remote_control_hosts_prefixed).state.c_str() : "";
@@ -1576,8 +1582,9 @@ script:
             return;
           }
 
-          const bool ok = esphome::arylic_tcp::send_mute_multi(route_hosts, (uint16_t) route_port, id(remote_mute_state));
-          ESP_LOGI("remote", "mute direct send hosts='%s' port=%d target='%s' mute=%d ok=%d", route_hosts.c_str(), route_port, id(remote_resolved_target).c_str(), id(remote_mute_state) ? 1 : 0, ok ? 1 : 0);
+          const bool queued = esphome::arylic_tcp::send_mute_multi(route_hosts, (uint16_t) route_port, requested_mute);
+          if (queued) id(remote_mute_state) = requested_mute;
+          ESP_LOGI("remote", "mute queue hosts='%s' port=%d target='%s' mute=%d queued=%d", route_hosts.c_str(), route_port, id(remote_resolved_target).c_str(), requested_mute ? 1 : 0, queued ? 1 : 0);
 
   - id: remote_next_track_guarded
     mode: restart

@@ -1,5 +1,5 @@
 <!-- Description: Retroactive architecture and feature documentation for the active Spectra LS ESPHome runtime codebase. -->
-<!-- Version: 2026.12.11.5 -->
+<!-- Version: 2026.12.11.6 -->
 <!-- Last updated: 2026-12-11 -->
 
 # Spectra LS Runtime Architecture (Retroactive Baseline)
@@ -18,8 +18,9 @@ target-bound contract. Component-route coherence, delivery acknowledgment and
 physical wake validation remain open; see the engineering-rigor inventory.
 Before entering EXT1 sleep, the C6 remote configures RTC-domain pull-ups on the
 encoder phase and both buttons; GPIO configuration errors block sleep and are
-logged. These pulls are being tested against the observed immediate wake; the
-actual wake cause and hardware behavior are not yet established.
+logged. After deployment, one EXT1 wake identified the encoder phase (GPIO2)
+and a subsequent sleep lasted over a minute. Deliberate wake and control testing
+is still required; an unobserved wake does not prove a physical turn.
 
 ## Paired HA Device Builder build route
 

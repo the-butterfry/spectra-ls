@@ -1,5 +1,5 @@
 # Description: Hardware status polling and single-owner AppleTV metadata recovery watchdog.
-# Version: 2026.12.11.1
+# Version: 2026.12.11.2
 # Last updated: 2026-12-11
 # PARITY DIRECTIVE: Behavior/contract edits require runtime/component and version parity review.
 
@@ -69,6 +69,13 @@ template:
           artist: "{{ state_attr(player, 'media_artist') | default('', true) | trim }}"
           app: "{{ state_attr(player, 'app_name') | default('', true) | trim | lower }}"
           entry: "{{ config_entry_id(player) if player else '' }}"
+          playback_duration: "{{ state_attr(player, 'media_duration') | float(0) }}"
+          playback_position: "{{ state_attr(player, 'media_position') | float(-1) }}"
+          playback_clock: "{{ as_timestamp(state_attr(player, 'media_position_updated_at'), none) }}"
+          playback_clock_expired: >-
+            {{ player_state == 'playing' and playback_duration > 0 and playback_position >= 0
+               and playback_clock is not none and as_timestamp(now()) >= playback_clock
+               and playback_position + as_timestamp(now()) - playback_clock > playback_duration + 120 }}
           passthrough_playback: >-
             {{ states(selected) in ['playing', 'paused', 'buffering']
                and (state_attr(selected, 'source') | default('', true) | lower)
@@ -83,6 +90,8 @@ template:
               ambiguous
             {% elif player_state in ['unknown', 'unavailable'] %}
               unreachable
+            {% elif playback_clock_expired %}
+              suspected_stall
             {% elif player_state in ['playing', 'paused', 'buffering'] %}
               {{ 'healthy' if payload else 'suspected_stall' }}
             {% elif player_state == 'idle' and (player == selected or passthrough_playback)
@@ -101,8 +110,10 @@ template:
           upstream_state: "{{ player_state }}"
           upstream_app: "{{ app }}"
           passthrough_playback: "{{ passthrough_playback }}"
+          playback_clock_expired: "{{ playback_clock_expired }}"
           reason: >-
-            {{ 'app_without_playback_metadata' if health | trim == 'suspected_stall'
+            {{ 'playback_clock_past_track_end' if playback_clock_expired
+               else 'app_without_playback_metadata' if health | trim == 'suspected_stall'
                else health | trim }}
   - binary_sensor:
       - name: Spectra LS AppleTV Integration Unhealthy

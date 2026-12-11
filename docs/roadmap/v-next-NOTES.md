@@ -1,5 +1,5 @@
 <!-- Description: v-next implementation notes for Spectra LS System hardware-first control plan and migration policy. -->
-<!-- Version: 2026.12.11.1 -->
+<!-- Version: 2026.12.11.3 -->
 <!-- Last updated: 2026-12-11 -->
 
 # v-next NOTES — Hardware-First Control Plan (Implementation Guide)
@@ -10,6 +10,8 @@
 
 ## Corrective slice: AppleTV recovery ownership (2026-12-11)
 
+- Final clock-contract Plan Delta: retire the added 900-second force-idle guard. HA position timestamps are playback extrapolation anchors; use known projected track end + 120 seconds for bounded watchdog suspicion. P1 upstream unchanged; P2 component consumer stays honest for long tracks; P3 single reload owner unchanged. Runtime package/component implemented, ESP consumer/version unchanged because no firmware behavior delta is required.
+- Operator build Plan Delta: follow the documented paired-dashboard process, not the initial direct-dashboard substitute. An authenticated persistent sender uses the operator-approved Noise receiver, excludes local builds from its pool, and verifies the completed compile's remote source/pin/version. Hardcoded local version pins are not used on this route. Compile/commit/push/OTA/post-action gates remain unchanged; runtime/component behavior and release versions unchanged by this process-only addition.
 - Live-evidence Plan Delta: include active passthrough-carrier context for a sole AppleTV so resolver selection of the WiiM does not block upstream recovery. This remains explicitly heuristic, not title/playback fabrication.
 - Plan Delta: replace app-context display masking and overlapping reload attempts with one bounded AppleTV-only HA watchdog. No new selector authority or legacy lane.
 - Runtime implemented: discovery, sustained suspicion, persistent attempt/cooldown budget, notification and removal of speculative blank overrides. Component implemented: remove app-only keepalive while retaining real metadata/progress contracts. Version metadata reviewed on both tracks; integration release version unchanged for this unreleased correction.

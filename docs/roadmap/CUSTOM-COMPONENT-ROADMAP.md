@@ -1,10 +1,19 @@
 <!-- Description: Specification and phased roadmap for the Spectra LS custom Home Assistant component developed in parallel with existing runtime. -->
-<!-- Version: 2026.12.11.1 -->
+<!-- Version: 2026.12.11.3 -->
 <!-- Last updated: 2026-12-11 -->
 
 # Spectra LS Custom Component — Specification + Roadmap
 
 ## AppleTV corrective slice (2026-12-11)
+
+Final clock-contract Plan Delta: remove the added preview-age force-idle proxy.
+Position clocks extrapolate long playback; only known projected track end plus
+120 seconds can qualify for watchdog expiry. Runtime package/component implemented;
+ESP consumer/version unchanged, no ownership reassignment.
+
+Operator build Plan Delta: replace the initial direct-dashboard substitute with
+documented fingerprint-approved pairing and remote-only source-verified jobs.
+No runtime/component authority change, version bump or weakened compile/OTA gates.
 
 Live-evidence Plan Delta: an independently active passthrough carrier can justify
 bounded suspicion for the sole AppleTV even when resolver selection is the carrier.

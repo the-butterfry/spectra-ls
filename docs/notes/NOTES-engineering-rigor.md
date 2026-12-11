@@ -1,5 +1,5 @@
 <!-- Description: Engineering rigor baseline for custom-component migration decisions, contract inventory, and explicit tough-spot tracking. -->
-<!-- Version: 2026.12.11.1 -->
+<!-- Version: 2026.12.11.2 -->
 <!-- Last updated: 2026-12-11 -->
 
 # NOTES — Engineering Rigor Baseline
@@ -8,6 +8,7 @@
 
 ### AppleTV corrective slice inventory (2026-12-11)
 
+- Final live evidence: a playing long YouTube video was forced idle by the accumulated 900-second preview-age guard, while projected playback was still before its known track end. Remove that proxy; maintain original idle/track-end safeguards. The watchdog can suspect a playing clock only beyond known duration plus 120 seconds, never simply from old event age. Runtime package/component implemented together; ESP consumer unchanged, already built/uploaded, source-version review recorded in changelog.
 - Live evidence Plan Delta: component selected the WiiM carrier, whose upstream media player reported playing/Optical In; the sole AppleTV remained idle/YouTube/no metadata. Accept independently active passthrough carrier context as bounded suspicion for that sole AppleTV, not as playback proof. Do not extrapolate the source to multiple AppleTV entries.
 - `packages/spectra_ls_hw_status.yaml`: one reload writer, `spectra_ls_monitor_appletv_integration_health`. `integration_entities('apple_tv')` and `config_entry_id()` select only AppleTV entries; the Music Assistant mirror is not a recovery target. Discovery ambiguity fails closed.
 - `sensor.spectra_ls_appletv_health` reports healthy/idle/suspected_stall/unreachable/ambiguous/not_configured. `binary_sensor.spectra_ls_appletv_integration_unhealthy` preserves the existing health entity contract. Persistent attempt count, entry identity and timestamp live in `input_number.spectra_ls_appletv_recovery_attempts`, `input_text.spectra_ls_appletv_recovery_entry`, `input_datetime.spectra_ls_appletv_last_reload`; result telemetry is `input_text.spectra_ls_appletv_recovery_result`.

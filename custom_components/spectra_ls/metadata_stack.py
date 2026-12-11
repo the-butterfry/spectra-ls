@@ -1,5 +1,5 @@
 # Description: Extracted metadata stack workflows for Spectra LS (metadata prep/bridge/cutover validation and metadata trial services).
-# Version: 2026.12.11.1
+# Version: 2026.12.11.2
 # Last updated: 2026-12-11
 # PARITY DIRECTIVE (until full cutover): behavior/contract edits here require same-slice two-track parity review
 # and version-metadata review in runtime (`packages/` + `esphome/`) and component (`custom_components/spectra_ls/`) tracks.
@@ -2310,28 +2310,6 @@ class MetadataStackWorkflow:
 			else:
 				now_playing_source = ""
 				now_playing_app = ""
-		stale_title_contract_timeout_s = max(
-			float(META_POLICY_DEFAULTS["paused_hide_s"]),
-			900.0,
-		)
-		stale_title_contract_force_idle = bool(
-			now_playing_title_signal_ready
-			and now_playing_state_norm_before_coerce in {"playing", "paused", "buffering"}
-			and not now_playing_fresh_play_signal
-			and not bool(now_playing_signal.get("recent_play_progress", False))
-			and not bool(now_playing_signal.get("recent_paused_progress", False))
-			and isinstance(now_playing_preview_age_s, float)
-			and now_playing_preview_age_s > stale_title_contract_timeout_s
-		)
-		if stale_title_contract_force_idle:
-			now_playing_state = "idle"
-			active_playback_signal = False
-			now_playing_fresh_play_signal = False
-			now_playing_title = ""
-			now_playing_artist = ""
-			now_playing_album = ""
-			now_playing_source = ""
-			now_playing_app = ""
 		now_playing_state_norm = c._normalize_state(now_playing_state)
 		now_playing_identity_meta_present = bool(
 			c._is_resolved_state(now_playing_title) or c._is_resolved_state(now_playing_artist)
@@ -2803,8 +2781,6 @@ class MetadataStackWorkflow:
 				"passthrough_source_only_state_age_max_s": passthrough_source_only_state_age_max_s,
 				"passthrough_source_only_state_age_max_effective_s": passthrough_source_only_state_age_max_effective_s,
 				"passthrough_source_only_fail_closed": passthrough_source_only_fail_closed,
-				"stale_title_contract_force_idle": stale_title_contract_force_idle,
-				"stale_title_contract_timeout_s": stale_title_contract_timeout_s,
 				"passthrough_source_only_active_state": passthrough_source_only_active_state,
 				"passthrough_title_keepalive_ready": passthrough_title_keepalive_ready,
 				"component_playback_keepalive_ready": component_playback_keepalive_ready,
@@ -2967,8 +2943,6 @@ class MetadataStackWorkflow:
 				"passthrough_source_only_state_age_max_s": passthrough_source_only_state_age_max_s,
 				"passthrough_source_only_state_age_max_effective_s": passthrough_source_only_state_age_max_effective_s,
 				"passthrough_source_only_fail_closed": passthrough_source_only_fail_closed,
-				"stale_title_contract_force_idle": stale_title_contract_force_idle,
-				"stale_title_contract_timeout_s": stale_title_contract_timeout_s,
 				"passthrough_title_keepalive_ready": passthrough_title_keepalive_ready,
 				"now_playing_preview_age_s": round(now_playing_preview_age_s, 1)
 				if isinstance(now_playing_preview_age_s, float)

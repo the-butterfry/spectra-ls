@@ -1,5 +1,5 @@
 <!-- Description: Practical operations runbooks for docs parity, runtime validation, deployment proof, and rollback readiness. -->
-<!-- Version: 2026.12.11.1 -->
+<!-- Version: 2026.12.11.3 -->
 <!-- Last updated: 2026-12-11 -->
 
 # Operations Runbooks
@@ -25,6 +25,10 @@ at least 15 minutes, with at most three attempts per incident. Attempts and spac
 survive HA restarts. A selected idle app with no metadata is only **suspected**
 stalled: HA cannot prove from this state whether you are actually watching video.
 Normal idle without selected app context is not reloaded.
+Playing with a known duration and position clock also qualifies for suspicion if
+its projected position exceeds track end by 120 seconds. Old position timestamps
+alone do not: HA extrapolates playback from them. Paused, live/unknown-duration and
+missing-clock sessions are not declared expired.
 The exception is independently playing/paused/buffering Optical/Line-In/AUX/Coax/HDMI/ARC
 on the selected carrier with exactly one AppleTV: its idle app without metadata
 also qualifies as suspicion. This still does not prove what AppleTV is playing.
@@ -46,6 +50,67 @@ discovery is reported in the health sensor and does not reload any entry.
 Deployment: validate HA configuration, restart HA to load the new package helpers
 and component code, then verify the health entities and automation are loaded.
 Firmware cleanup requires compile and OTA independently of HA activation.
+
+## HA ESPHome builder
+
+Follow the official [paired-dashboard process](https://github.com/esphome/device-builder#send-builds-to-another-dashboard).
+The initial direct-dashboard API substitute is superseded.
+
+1. Start a persistent sender dashboard with private identity state and authentication.
+2. On HA, enable Build server and keep **Pairing requests** open.
+3. On the sender, **Send builds → Pair with another dashboard**: enter the HA
+   host and peer port **6055**. Preview and verify the receiver fingerprint.
+4. Send the request with a recognizable sender label.
+5. On HA, **Review** the request. Compare the sender fingerprint shown on both
+   sides, then the operator clicks **Accept**. Do not auto-approve or rotate keys.
+6. Verify **approved + connected** and enable remote routing with the sender's
+   **Include local in build pool** disabled. This prevents silent local fallback.
+
+The [paired build client](../../bin/esphome_spectra_build_ha.py) connects to the
+**sender's dashboard URL**, not directly to HA's dashboard or peer port:
+
+```bash
+<python-with-websockets> bin/esphome_spectra_build_ha.py \
+  --sender-url http://<sender-host>:<sender-dashboard-port> \
+  --sender-auth-file <private-sender-auth.json> \
+  --configuration spectra_ls_system.yaml \
+  --device <spectra-device-ip>
+```
+
+The sender needs a staged self-contained copy of the active YAML and local
+dependencies. The existing private workstation wrappers stage these without
+deleting identity/pairing files, and now default to the paired sender. Use
+`--paired-sender-url <url>` / `SPECTRA_ESPHOME_SENDER_URL` to select the sender;
+`--local` is the explicit local alternative, never an automatic fallback.
+
+The client requires exactly one enabled approved-connected receiver, follows the
+compile job, and verifies its final **remote source + receiver fingerprint** before
+upload. It records sender and receiver/job ESPHome versions rather than enforcing
+a workstation version constant. Pairing can provision the sender-requested
+ESPHome version on the receiver; do not infer the build version from a dashboard
+badge alone. No claim that pairing eliminates version compatibility entirely.
+
+Upload runs from the sender to the explicit device using the returned artifact.
+It must report `OTA successful`; a completed job without that proof is an error.
+Omitting `--device` is an explicit compile-only request. Do not edit staged sources
+while a job runs. Build, OTA and post-upload OLED/HA checks remain separate gates.
+
+When firmware sources changed: first run explicitly compile-only, commit/push the
+validated slice, then run with `--device` (it recompiles before uploading as a
+stale-artifact guard). Do not use the combined compile/upload command to bypass
+the repository's pre-commit build or pre-OTA commit/push sequence.
+
+Upload wrappers require `--device <target>` and reject `--no-build` for the paired
+route to avoid stale artifacts. `--clean-stage` cannot wipe the persistent sender
+identity directory. Their local paths/auth defaults remain ignored workstation
+configuration; the portable client above is tracked.
+
+Use an authenticated, private sender endpoint; never expose an unauthenticated
+dashboard publicly or disable its authentication. The auth JSON contains the
+sender dashboard's credentials or session token, is mode 0600 in a private
+directory, and must never be committed. `ESPHOME_BUILDER_TOKEN` can instead carry
+a private sender session token. The client needs `websockets` (provided by the
+ESPHome environment); the sender needs Device Builder and ESPHome bundle support.
 
 ## Documentation parity runbook
 

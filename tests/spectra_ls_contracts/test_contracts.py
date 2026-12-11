@@ -1,5 +1,5 @@
 # Description: Contract-shape regression tests for Spectra LS metadata/selection/validation workflows.
-# Version: 2026.12.11.1
+# Version: 2026.12.11.2
 # Last updated: 2026-12-11
 
 from __future__ import annotations
@@ -376,6 +376,33 @@ class SpectraContractTests(unittest.TestCase):
 
         values = packet.get("values", {})
         self.assertTrue(bool(values.get("now_playing_oled_blank_contract", False)))
+
+
+    def test_metadata_prep_long_video_does_not_require_position_events_every_fifteen_minutes(self) -> None:
+        old_state = datetime.now(UTC) - timedelta(hours=2)
+        position_clock = datetime.now(UTC) - timedelta(minutes=20)
+        coordinator = FakeCoordinator(hass=FakeHass({
+            "media_player.test_appletv": FakeState(
+                state="playing", last_changed=old_state, last_updated=position_clock,
+                attributes={"media_title": "Long YouTube video", "media_artist": "Artist",
+                            "app_name": "YouTube", "media_position": 1, "media_duration": 7200,
+                            "media_position_updated_at": position_clock.isoformat()},
+            ),
+            "media_player.test_wiim": FakeState(
+                state="playing", attributes={"source": "Optical In", "media_position": 1200}),
+            "sensor.component_now_playing_entity": FakeState(state="media_player.test_appletv"),
+        }))
+        coordinator._scaffold_payload["metadata_resolver_plan"] = {
+            "selected_meta_entity": "media_player.test_appletv",
+        }
+        packet = self.MetadataStackWorkflow(coordinator).build_metadata_prep_validation(
+            route_trace={"active_target": "media_player.test_wiim", "decision": "route_linkplay_tcp"},
+            contract_validation={"valid": True},
+        )
+        values = packet["values"]
+        self.assertEqual(values["now_playing_state"], "playing")
+        self.assertEqual(values["now_playing_title"], "Long YouTube video")
+        self.assertTrue(values["now_playing_display_allowed"])
 
 
 if __name__ == "__main__":

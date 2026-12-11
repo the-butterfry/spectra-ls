@@ -1,5 +1,5 @@
 <!-- Description: Retroactive architecture and feature documentation for the active Spectra LS ESPHome runtime codebase. -->
-<!-- Version: 2026.12.11.1 -->
+<!-- Version: 2026.12.11.3 -->
 <!-- Last updated: 2026-12-11 -->
 
 # Spectra LS Runtime Architecture (Retroactive Baseline)
@@ -10,6 +10,22 @@ This document captures the **current active runtime architecture** for `esphome/
 
 Entry point: `esphome/spectra_ls_system.yaml`
 
+## Paired HA Device Builder build route
+
+`bin/esphome_spectra_build_ha.py` connects to the authenticated persistent sender
+dashboard `/ws` API. The sender must have exactly one enabled, approved, connected
+receiver, remote routing enabled and the local build pool disabled. It queues
+`firmware/compile` with `force_local=False`, follows the exact job, and verifies its
+completed remote source, receiver pin and source version before allowing upload.
+The paired Noise link carries bundled source dependencies and returns artifacts;
+OTA runs from the sender to the explicit device and must report OTA success.
+
+Pairing uses preview → verified receiver fingerprint → request → operator Review/
+Accept with matching sender fingerprint. Identity/pairing files are persistent,
+private and outside Git. Stage source files without cleaning the identity directory.
+The initial direct-dashboard substitute is superseded, not an alternate fallback.
+Runtime/component contracts and release versions are unchanged by this workflow.
+
 ## Current AppleTV recovery contract (2026-12-11)
 
 One HA package watchdog owns integration reloads. Discovery selects only AppleTV
@@ -18,6 +34,11 @@ unhealthy context, a persistent three-attempt budget and a global 15-minute cool
 replace the four independent guards. App-only idle is a suspected stall, not proven
 playback. One persistent notification remains until stable real metadata returns;
 exhaustion stops retries. See [operator recovery](../wiki/Operations-Runbooks.md#appletv-metadata--blank-oled).
+
+Do not force playing idle after a fixed position-event age: HA extrapolates a
+position clock. The accumulated 900-second force-idle guard is removed. A playing
+clock beyond known track end plus 120 seconds can qualify as sustained suspicion;
+paused, unknown-duration and missing-clock sessions do not qualify by clock age.
 
 Live-evidence exception: the selected independently active passthrough carrier may
 be the WiiM rather than AppleTV. With exactly one AppleTV, its idle app/missing

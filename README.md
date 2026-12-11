@@ -1,5 +1,5 @@
 <!-- Description: End-user overview for the Spectra L/S Home Assistant + ESPHome system. -->
-<!-- Version: 2026.12.11.1 -->
+<!-- Version: 2026.12.11.3 -->
 <!-- Last updated: 2026-12-11 -->
 
 # Spectra L/S
@@ -31,6 +31,11 @@ AppleTV metadata recovery uses one bounded watchdog, not competing reload loops.
 If three attempts fail, Home Assistant shows a notification and stops retrying.
 An idle app can resemble a stalled connection; playback recovery is confirmed only
 when real metadata returns. See [AppleTV recovery operations](docs/wiki/Operations-Runbooks.md#appletv-metadata--blank-oled).
+
+Builds can run through a fingerprint-verified, paired Home Assistant ESPHome
+Device Builder. The routine checks the actual remote job and records its version
+instead of enforcing a hardcoded local compiler-version pin.
+See [HA builder workflow](docs/wiki/Operations-Runbooks.md#ha-esphome-builder).
 
 ## Who this is for right now
 

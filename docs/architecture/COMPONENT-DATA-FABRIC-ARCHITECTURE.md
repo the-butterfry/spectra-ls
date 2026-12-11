@@ -1,5 +1,5 @@
 <!-- Description: Component-first canonical playback data-fabric architecture for robust multi-source metadata/progress ownership in Spectra LS. -->
-<!-- Version: 2026.12.11.1 -->
+<!-- Version: 2026.12.11.2 -->
 <!-- Last updated: 2026-12-11 -->
 
 # Spectra LS Component Data Fabric Architecture (Canonical Playback Contract)
@@ -7,7 +7,8 @@
 ## Current AppleTV recovery contract (2026-12-11)
 
 - The December 8–9 app-context display attempts were superseded: an idle AppleTV app is not proof of playback. Remove the app-only age extension and keep the blank contract honest.
-- Component owns metadata preparation and display/blank policy; runtime consumes canonical payloads without speculative blank overrides. Existing source/progress safeguards and stale-title suppression remain.
+- Component owns metadata preparation and display/blank policy; runtime consumes canonical payloads without speculative blank overrides. Established idle/track-end safeguards remain. The added 900-second stale-title force-idle guard is removed: position timestamps are extrapolation anchors, not periodic heartbeat requirements.
+- Watchdog expiry is duration-aware: only playing beyond the projected known track end plus 120 seconds qualifies as suspicion. Long playing tracks, paused sessions and unknown-duration/missing-clock playback are not blanked merely for old event timestamps.
 - One HA watchdog discovers AppleTV config entries and handles sustained suspected stalls/unavailability. It does not force metadata selection, reload Music Assistant or fabricate track data. Three persistent attempts and a 15-minute global spacing bound recovery; notification remains until stable post-attempt playback metadata proves recovery.
 - Runtime track implemented; component track implemented; versions reviewed on both tracks, manifest release unchanged for unreleased correction. P1 upstream source unchanged; P2 component/runtime metadata parity; P3 single reload ownership. Root pyatv transport failure requires upstream connection/exception evidence.
 

@@ -1,5 +1,5 @@
 # Description: Execute AppleTV watchdog YAML predicates and actions against controlled state clocks.
-# Version: 2026.12.11.1
+# Version: 2026.12.11.2
 # Last updated: 2026-12-11
 
 from datetime import UTC, datetime, timedelta
@@ -10,6 +10,8 @@ import unittest
 
 from jinja2.nativetypes import NativeEnvironment
 import yaml
+
+_NO_DEFAULT = object()
 
 
 class AppleTVRecoveryTests(unittest.TestCase):
@@ -67,13 +69,13 @@ class AppleTVRecoveryTests(unittest.TestCase):
         )
 
     @staticmethod
-    def timestamp(value, default=None):
+    def timestamp(value, default=_NO_DEFAULT):
         if isinstance(value, datetime):
             return value.timestamp()
         try:
             return datetime.fromisoformat(str(value)).replace(tzinfo=UTC).timestamp()
         except ValueError:
-            if default is None:
+            if default is _NO_DEFAULT:
                 raise
             return default
 
@@ -161,6 +163,27 @@ class AppleTVRecoveryTests(unittest.TestCase):
         self.assertIn(("homeassistant.reload_config_entry", {"entry_id": self.entry}), self.calls)
         self.entity_attributes[self.selected]["source"] = "Spotify"
         self.assertEqual(self.health_state(), "idle")
+
+    def test_playback_clock_expiry_uses_track_end_not_event_age(self):
+        self.upstream = "playing"
+        self.attributes = {
+            "media_title": "Long YouTube video", "media_position": 1, "media_duration": 600,
+            "media_position_updated_at": (self.clock - timedelta(seconds=719)).isoformat(),
+        }
+        self.assertEqual(self.health_state(), "healthy")
+        self.attributes["media_position_updated_at"] = (
+            self.clock - timedelta(seconds=720)).isoformat()
+        self.assertEqual(self.health_state(), "suspected_stall")
+        self.attempt()
+        self.assertIn(("homeassistant.reload_config_entry", {"entry_id": self.entry}), self.calls)
+        self.upstream = "paused"
+        self.assertEqual(self.health_state(), "healthy")
+        self.upstream = "playing"
+        self.attributes["media_duration"] = 0
+        self.assertEqual(self.health_state(), "healthy")
+        self.attributes["media_duration"] = 600
+        self.attributes["media_position_updated_at"] = None
+        self.assertEqual(self.health_state(), "healthy")
 
     def test_unavailable_player_is_recoverable_but_unknown_metadata_is_not_health(self):
         self.upstream = "unavailable"

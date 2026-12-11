@@ -1,5 +1,5 @@
 # Description: Exercise remote sleep and guarded actions from the ESPHome YAML.
-# Version: 2026.12.11.1
+# Version: 2026.12.11.2
 # Last updated: 2026-12-11
 
 from pathlib import Path
@@ -50,6 +50,7 @@ class RemoteRegressionTests(unittest.TestCase):
             if item.get("id") == "remote_battery_voltage"
         )["on_value"][0]["lambda"]
         sleep = config["interval"][1]["then"][0]["if"]["condition"]["lambda"]
+        wake_pins = config["interval"][1]["then"][0]["if"]["then"][0]["if"]["condition"]["lambda"]
         scripts = {item["id"]: item for item in config["script"]}
         next_steps = scripts["remote_next_track_guarded"]["then"]
         next_guard = next_steps[1]["lambda"]
@@ -70,10 +71,21 @@ class RemoteRegressionTests(unittest.TestCase):
 #include <cstdlib>
 #include <cctype>
 #include <cassert>
+#include <vector>
 using std::isnan;
 #define ESP_LOGW(...) ((void)0)
 #define ESP_LOGI(...) ((void)0)
 #define ESP_LOGD(...) ((void)0)
+#define ESP_LOGE(...) ((void)0)
+using gpio_num_t = int;
+using esp_err_t = int;
+constexpr esp_err_t ESP_OK = 0;
+int failing_pin = -1;
+std::vector<int> initialized_pins, restored_pins, pulled_up_pins;
+esp_err_t rtc_gpio_init(gpio_num_t pin) { initialized_pins.push_back(pin); return ESP_OK; }
+esp_err_t rtc_gpio_pulldown_dis(gpio_num_t pin) { return pin == failing_pin ? 1 : ESP_OK; }
+esp_err_t rtc_gpio_pullup_en(gpio_num_t pin) { pulled_up_pins.push_back(pin); return ESP_OK; }
+esp_err_t rtc_gpio_deinit(gpio_num_t pin) { restored_pins.push_back(pin); return ESP_OK; }
 uint32_t clock_ms = 0;
 uint32_t millis() { return clock_ms; }
 struct Text { std::string state; bool has_state() { return !state.empty(); } };
@@ -96,6 +108,7 @@ bool send_volume_multi(const std::string &, uint16_t, int) { ++sends; return tru
 """ + globals_code + "\n"
         source += f"void sample(float x) {{ {expand(battery)} }}\n"
         source += f"bool should_sleep() {{ {expand(sleep)} }}\n"
+        source += f"bool configure_wake_pins() {{ {expand(wake_pins)} }}\n"
         source += f"void next_guard() {{ {expand(next_guard)} }}\n"
         source += f"bool next_allowed() {{ {expand(next_condition)} }}\n"
         source += "\n".join(volume_functions)
@@ -115,6 +128,11 @@ int main() {
   remote_encoder_wake_held.state = true;
   assert(!should_sleep());
   remote_encoder_wake_held.state = false;
+  assert(configure_wake_pins());
+  assert((pulled_up_pins == std::vector<int>{1, 2, 7}));
+  failing_pin = 2;
+  assert(!configure_wake_pins());
+  assert((restored_pins == std::vector<int>{2, 1}));
   remote_battery_voltage_last_ms = 0;
   remote_battery_voltage_last_v = NAN;
   float v[] = {3.70f, 3.71f, 3.71f, 3.72f, 3.73f};

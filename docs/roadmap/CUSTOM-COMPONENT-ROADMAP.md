@@ -1,10 +1,11 @@
 <!-- Description: Specification and phased roadmap for the Spectra LS custom Home Assistant component developed in parallel with existing runtime. -->
-<!-- Version: 2026.12.11.4 -->
+<!-- Version: 2026.12.11.5 -->
 <!-- Last updated: 2026-12-11 -->
 
 # Spectra LS Custom Component — Specification + Roadmap
 
-Remote correction in progress: runtime sleep and action guards are corrected;
+Remote correction in progress: runtime action guards are corrected, and C6
+sleep-pin pull configuration and physical wake verification are in progress;
 component target/route/volume coherence remains deferred pending a joint contract
 and parity validation. Component release metadata remains unchanged; no ownership
 cutover is implied.

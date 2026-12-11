@@ -1,5 +1,5 @@
 <!-- Description: End-user overview for the Spectra L/S Home Assistant + ESPHome system. -->
-<!-- Version: 2026.12.11.4 -->
+<!-- Version: 2026.12.11.5 -->
 <!-- Last updated: 2026-12-11 -->
 
 # Spectra L/S
@@ -67,9 +67,8 @@ corrections; see [remote progress](docs/program/SPECTRA-LS-REMOTE-SCOPE-PROGRESS
 
 ### Optional remote lane (active project, additive)
 
-- **ESP32-S3 remote node**
-- Current target board: **ESP32-S3-DEVKIT-LIPO**
-- Encoder + buttons (play/pause, next-track flow)
+- **ESP32-C6 remote node**
+- Encoder and next-track button; battery telemetry and sleep support
 
 ### Maintainer note
 
@@ -134,13 +133,9 @@ This section reflects an evidence-first compatibility audit against current upst
 ## Spectra LS Remote (new additive lane)
 
 - A new standalone ESPHome node (`spectra-ls-remote`) is being introduced as a **movable coffee-table control box**.
-- Current input model is encoder-first: rotary volume step control + encoder center-press play/pause + dedicated momentary next-track button.
-- Power direction is battery-aware by design (final target board: ESP32-S3-DEVKIT-LIPO with charging + deep-sleep + battery telemetry).
-- Communication direction is BLE-bridge-primary for low wake overhead, with Wi-Fi retained as secondary OTA/service lane.
-- Scope/progress source of truth: `docs/program/SPECTRA-LS-REMOTE-SCOPE-PROGRESS.md`.
-- Separate local operations helpers:
-  - build: `bin/esphome_spectra_remote_build_local.sh`
-  - upload: `bin/esphome_spectra_remote_upload_local.sh`
+- Turn for volume, short-press for mute, long-press for lighting adjustment, and use the dedicated button for next track.
+- The battery-aware remote uses Wi-Fi and direct TCP; sleep and control reliability corrections are still in progress.
+- See [remote progress](docs/program/SPECTRA-LS-REMOTE-SCOPE-PROGRESS.md) and the [HA builder workflow](docs/wiki/Operations-Runbooks.md#ha-esphome-builder).
 
 ## Documentation
 

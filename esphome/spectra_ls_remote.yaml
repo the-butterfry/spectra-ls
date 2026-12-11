@@ -1,5 +1,5 @@
 # Description: Standalone ESPHome config for Spectra LS Remote tabletop control box (encoder + transport buttons + battery telemetry).
-# Version: 2026.12.11.4
+# Version: 2026.12.11.5
 # Last updated: 2026-12-11
 # PARITY DIRECTIVE: Review remote behavior and control contracts against the component and version metadata in the same slice.
 # Notes:
@@ -34,10 +34,10 @@ substitutions:
   remote_direct_control_default_port: "8899"
 
   # Hardware pins (baseline defaults for ESP32-C6 Super Mini bring-up)
-  encoder_pin_a: GPIO2
+  encoder_pin_a: "2"
   encoder_pin_b: GPIO3
-  encoder_press_pin: GPIO1
-  next_button_pin: GPIO7
+  encoder_press_pin: "1"
+  next_button_pin: "7"
   battery_adc_pin: GPIO6
 
   # Interaction tuning
@@ -97,6 +97,7 @@ esphome:
   name: ${device_name}
   friendly_name: ${friendly_name}
   includes:
+    - <driver/rtc_io.h>
     - arylic_tcp_remote.h
   on_boot:
     - priority: 800
@@ -1681,8 +1682,39 @@ interval:
               const uint32_t idle = tick - last_activity_ms;
               return idle >= (uint32_t) ${remote_idle_sleep_ms};
           then:
-            - logger.log:
-                level: INFO
-                format: "Remote entering deep sleep after 60s user idle"
-            - deep_sleep.enter: remote_sleep_ctrl
+            - if:
+                condition:
+                  lambda: |-
+                    const gpio_num_t pins[] = {
+                        (gpio_num_t) ${encoder_press_pin},
+                        (gpio_num_t) ${encoder_pin_a},
+                        (gpio_num_t) ${next_button_pin},
+                    };
+                    size_t initialized = 0;
+                    for (const auto pin : pins) {
+                      esp_err_t err = rtc_gpio_init(pin);
+                      if (err == ESP_OK) {
+                        ++initialized;
+                        err = rtc_gpio_pulldown_dis(pin);
+                      }
+                      if (err == ESP_OK) err = rtc_gpio_pullup_en(pin);
+                      if (err != ESP_OK) {
+                        ESP_LOGE("remote", "RTC wake pin %d setup failed: %s", (int) pin, esp_err_to_name(err));
+                        while (initialized > 0) {
+                          const auto restore_pin = pins[--initialized];
+                          const auto restore_err = rtc_gpio_deinit(restore_pin);
+                          if (restore_err != ESP_OK) {
+                            ESP_LOGE("remote", "RTC wake pin %d restore failed: %s",
+                                     (int) restore_pin, esp_err_to_name(restore_err));
+                          }
+                        }
+                        return false;
+                      }
+                    }
+                    return true;
+                then:
+                  - logger.log:
+                      level: INFO
+                      format: "Remote entering deep sleep after 60s user idle"
+                  - deep_sleep.enter: remote_sleep_ctrl
 

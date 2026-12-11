@@ -4,8 +4,8 @@
 
 # Operations Runbooks
 
-Remote firmware corrections are in progress and are not deployed until build,
-OTA, and physical sleep/wake checks are recorded in the changelog. Charging is
+Remote firmware corrections are in progress. The first sleep/guard slice has
+been uploaded; physical sleep/wake checks remain outstanding. Charging is
 estimated from voltage and is not proof of charger connection.
 
 Use this page when something is broken and you want a clear next step, not a theory lecture.

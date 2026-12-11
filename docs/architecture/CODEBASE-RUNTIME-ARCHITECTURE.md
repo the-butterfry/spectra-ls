@@ -11,9 +11,9 @@ This document captures the **current active runtime architecture** for `esphome/
 Entry point: `esphome/spectra_ls_system.yaml`
 
 The standalone C6 remote has a separate firmware entry point,
-`esphome/spectra_ls_remote.yaml`. Source corrections in progress remove
-charge-estimate-based sleep inhibition and gate guarded actions; they have not
-been deployed. Current target, host and volume inputs are not an atomic
+`esphome/spectra_ls_remote.yaml`. The first correction removes
+charge-estimate-based sleep inhibition and gates guarded actions; it has been
+uploaded, but physical wake behavior remains unverified. Current target, host and volume inputs are not an atomic
 target-bound contract. Component-route coherence, delivery acknowledgment and
 physical wake validation remain open; see the engineering-rigor inventory.
 

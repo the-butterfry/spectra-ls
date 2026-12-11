@@ -20,8 +20,8 @@
   is not delivery success and its recent-state table is shared across tasks.
   Medium: deep-sleep GPIO1/GPIO2 levels and actual first-input wake behavior need
   on-device evidence; GPIO7 is not currently a wake source.
-- Runtime sleep and action-guard source corrections implemented and unit-tested,
-  not deployed. Component contract deferred until a coherent packet and update
+- Runtime sleep and action-guard source corrections implemented, unit-tested and
+  uploaded; physical wake behavior remains unverified. Component contract deferred until a coherent packet and update
   cadence are designed/tested. Version review: runtime source advanced, component
   release unchanged. P1 route authority unchanged; P2 parity open; P3 dispatch
   guard corrected but target coherence and delivery semantics remain open.

@@ -8,9 +8,8 @@
 > proposal, not the current ESP32-C6/Wi-Fi remote. The active source is
 > `esphome/spectra_ls_remote.yaml`; its center press mutes and its next button
 > uses the HA action path. A corrective slice is in progress: estimated charging
-> no longer blocks idle sleep and guard fallthrough is corrected in source, but
-> device deployment, wake behavior, and coherent target/route/volume handling
-> are not yet verified.
+> no longer blocks idle sleep and guard fallthrough is corrected and uploaded.
+> Wake behavior and coherent target/route/volume handling are not yet verified.
 
 ## Objective
 

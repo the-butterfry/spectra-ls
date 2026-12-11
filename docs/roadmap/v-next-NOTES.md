@@ -4,7 +4,7 @@
 
 # v-next NOTES — Hardware-First Control Plan (Implementation Guide)
 
-Remote correction in progress: runtime guard and battery-sleep corrections are implemented but not yet deployed. Component route/volume coherence is deferred pending a verified joint contract; no source-of-truth change. P1 component routing remains authoritative, P2 parity remains open, P3 guarded dispatch is partially corrected. Component release metadata unchanged.
+Remote correction in progress: runtime guard and battery-sleep corrections are implemented and uploaded; physical wake verification remains open. Component route/volume coherence is deferred pending a verified joint contract; no source-of-truth change. P1 component routing remains authoritative, P2 parity remains open, P3 guarded dispatch is partially corrected. Component release metadata unchanged.
 
 > Scope: Hardware-driven UX redesign for Spectra LS Control Board v2.
 > Audience: Implementation agent working across RP2040 CircuitPython + ESPHome packages + HA helpers.

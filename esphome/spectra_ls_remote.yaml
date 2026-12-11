@@ -1,5 +1,5 @@
 # Description: Standalone ESPHome config for Spectra LS Remote tabletop control box (encoder + transport buttons + battery telemetry).
-# Version: 2026.12.11.7
+# Version: 2026.12.11.8
 # Last updated: 2026-12-11
 # PARITY DIRECTIVE: Review remote behavior and control contracts against the component and version metadata in the same slice.
 # Notes:
@@ -127,7 +127,8 @@ api:
   homeassistant_services: true
   on_client_disconnected:
     - lambda: |-
-        if (!id(remote_ha_api).is_connected_with_state_subscription()) {
+        if (client_info.compare(0, 15, "Home Assistant ") == 0 ||
+            !id(remote_ha_api).is_connected_with_state_subscription()) {
           id(remote_route_valid) = false;
         }
 

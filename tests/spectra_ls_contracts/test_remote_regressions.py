@@ -1,5 +1,5 @@
 # Description: Exercise remote sleep and guarded actions from the ESPHome YAML.
-# Version: 2026.12.11.5
+# Version: 2026.12.11.6
 # Last updated: 2026-12-11
 
 from pathlib import Path
@@ -177,7 +177,7 @@ bool send_mute_multi(const std::string &, uint16_t, bool) { ++sends; return queu
         source += f"void next_guard() {{ {expand(next_guard)} }}\n"
         source += f"bool next_allowed() {{ {expand(next_condition)} }}\n"
         source += f"void receive(const std::string &x) {{ {expand(packet)} }}\n"
-        source += f"void disconnect() {{ {expand(disconnect)} }}\n"
+        source += f"void disconnect(const std::string &client_info) {{ {expand(disconnect)} }}\n"
         source += f"void mute() {{ {expand(mute)} }}\n"
         source += f"void volume(int delta) {{ {expand(volume)} }}\n"
         source += """
@@ -264,8 +264,13 @@ int main() {
   receive("unavailable");
   assert(!remote_route_valid);
   receive("media_player.other|192.0.2.2|9000|0.4|False");
+  disconnect("ESPHome dashboard");
+  assert(remote_route_valid);
+  disconnect("Home Assistant 2026.12.2");
+  assert(!remote_route_valid);
+  receive("media_player.other|192.0.2.2|9000|0.4|False");
   remote_ha_api.connected = false;
-  disconnect();
+  disconnect("other client");
   assert(!remote_route_valid);
   const int sends_before_disconnect = sends;
   volume(1); mute();

@@ -1,5 +1,5 @@
 <!-- Description: Engineering rigor baseline for custom-component migration decisions, contract inventory, and explicit tough-spot tracking. -->
-<!-- Version: 2026.12.11.3 -->
+<!-- Version: 2026.12.11.4 -->
 <!-- Last updated: 2026-12-11 -->
 
 # NOTES — Engineering Rigor Baseline
@@ -18,8 +18,12 @@
 - High: fix target/route/volume coherence without changing the existing user's
   target and gain tuning or adding unverified fallbacks. High: TCP queue success
   is not delivery success and its recent-state table is shared across tasks.
-  Medium: deep-sleep GPIO1/GPIO2 levels and actual first-input wake behavior need
-  on-device evidence; GPIO7 is not currently a wake source.
+  High: after idle the remote resets from deep sleep and reconnects within seconds;
+  early wake cause and EXT1 mask are both zero, so the triggering source is unknown.
+  ESP-IDF's C6 digital and RTC GPIO configurations are separate; RTC pull retention
+  is a hypothesis requiring device evidence, not an established cause. GPIO1, GPIO2
+  and GPIO7 are configured for wake, but physical wake and first-input behavior
+  remain unverified.
 - Runtime sleep and action-guard source corrections implemented, unit-tested and
   uploaded; physical wake behavior remains unverified. Component contract deferred until a coherent packet and update
   cadence are designed/tested. Version review: runtime source advanced, component

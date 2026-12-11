@@ -1,6 +1,7 @@
 # Description: Spectra LS OLED-only peripherals package (no LED rings) for Control Board v2.
-# Version: 2026.11.15.7
-# Last updated: 2026-11-15
+# Version: 2026.12.11.1
+# Last updated: 2026-12-11
+# PARITY DIRECTIVE: Component owns metadata/blank policy; review both tracks and versions.
 # Update version/date whenever you change this file.
 esphome:
   name: ${device_name}
@@ -575,7 +576,6 @@ interval:
             if (!authoritative_title.empty() &&
                 ha_display_allowed &&
                 !component_blank_contract_keepalive &&
-                !class_blocks_display &&
                 !is_source_like_text(authoritative_title) &&
                 !is_generic_source_placeholder(authoritative_title)) {
               title = authoritative_title;
@@ -1233,10 +1233,16 @@ script:
             !paused_passthrough_keepalive_screen &&
             !passthrough_latch_continuity_screen;
           const bool component_blank_blocks_now_playing =
-            component_blank_contract && !passthrough_latch_continuity_screen;
+            component_blank_contract &&
+            !passthrough_latch_continuity_screen;
+          const bool component_contract_payload_ready_screen =
+            ha_display_allowed_screen &&
+            !component_blank_blocks_now_playing &&
+            id(np_oled_line_ready);
           const bool now_playing_active =
             ha_display_allowed_screen &&
-            (playing || ha_state_playing_effective_screen || active_recent_screen || playing_recent_hold || ha_playing_recent || wake_overlay_recent_input || meta_recent_allowed || cached_recent || paused_passthrough_keepalive_screen || passthrough_source_keepalive_screen || passthrough_latch_continuity_screen) &&
+            (component_contract_payload_ready_screen ||
+             playing || ha_state_playing_effective_screen || active_recent_screen || playing_recent_hold || ha_playing_recent || wake_overlay_recent_input || meta_recent_allowed || cached_recent || paused_passthrough_keepalive_screen || passthrough_source_keepalive_screen || passthrough_latch_continuity_screen) &&
             !component_blank_blocks_now_playing &&
             !passthrough_suppression;
 
@@ -1246,10 +1252,11 @@ script:
             canonical_oled_line != "-";
 
           const bool no_audio_activity =
-            component_blank_blocks_now_playing ||
-            passthrough_suppression ||
-            !ha_display_allowed_screen ||
-            (!playing && !meta_recent_allowed && !active_recent_screen && !wake_overlay_recent_input && !passthrough_source_keepalive_screen && !passthrough_latch_continuity_screen);
+            !component_contract_payload_ready_screen &&
+            (component_blank_blocks_now_playing ||
+             passthrough_suppression ||
+             !ha_display_allowed_screen ||
+             (!playing && !meta_recent_allowed && !active_recent_screen && !wake_overlay_recent_input && !passthrough_source_keepalive_screen && !passthrough_latch_continuity_screen));
           const bool lighting_hold_active = id(lighting_return_to_audio_ms) > 0 && now < id(lighting_return_to_audio_ms);
           const bool lighting_active = lighting_mode &&
                                        (lighting_hold_active || now < id(brightness_active_until_ms) || now < id(hue_ring_active_until_ms) || now < id(audio_ring_active_until_ms));
@@ -1262,7 +1269,7 @@ script:
           else if (eq_recent_screen) display_state_value = STATE_EQ;
           else if (menu_active_now) display_state_value = STATE_MENU;
           else if (lighting_active) display_state_value = STATE_LIGHTING;
-          else if (component_blank_contract && !passthrough_latch_continuity_screen) display_state_value = STATE_BLANK;
+          else if (component_blank_blocks_now_playing) display_state_value = STATE_BLANK;
           else if (no_audio_activity) display_state_value = STATE_BLANK;
           else if (audio_now_playing && canonical_oled_audio_nonblank) display_state_value = STATE_NOW_PLAYING;
           else if (lighting_idle_now_playing && canonical_oled_audio_nonblank) display_state_value = STATE_NOW_PLAYING;

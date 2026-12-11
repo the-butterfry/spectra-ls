@@ -1,12 +1,19 @@
 <!-- Description: v-next implementation notes for Spectra LS System hardware-first control plan and migration policy. -->
-<!-- Version: 2026.08.24.5 -->
-<!-- Last updated: 2026-08-24 -->
+<!-- Version: 2026.12.11.1 -->
+<!-- Last updated: 2026-12-11 -->
 
 # v-next NOTES — Hardware-First Control Plan (Implementation Guide)
 
 > Scope: Hardware-driven UX redesign for Spectra LS Control Board v2.
 > Audience: Implementation agent working across RP2040 CircuitPython + ESPHome packages + HA helpers.
 > Status: Draft plan. Update as decisions solidify.
+
+## Corrective slice: AppleTV recovery ownership (2026-12-11)
+
+- Live-evidence Plan Delta: include active passthrough-carrier context for a sole AppleTV so resolver selection of the WiiM does not block upstream recovery. This remains explicitly heuristic, not title/playback fabrication.
+- Plan Delta: replace app-context display masking and overlapping reload attempts with one bounded AppleTV-only HA watchdog. No new selector authority or legacy lane.
+- Runtime implemented: discovery, sustained suspicion, persistent attempt/cooldown budget, notification and removal of speculative blank overrides. Component implemented: remove app-only keepalive while retaining real metadata/progress contracts. Version metadata reviewed on both tracks; integration release version unchanged for this unreleased correction.
+- P1 upstream state source unchanged; P2 component/runtime contracts parity-tested; P3 reload owner consolidated. Pyatv transport failure diagnosis remains evidence-dependent; no claim that app presence proves playback or YAML validation proves OLED recovery.
 
 ## Phase status snapshot (2026-06-22)
 

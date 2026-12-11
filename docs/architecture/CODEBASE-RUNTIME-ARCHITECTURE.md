@@ -1,6 +1,6 @@
 <!-- Description: Retroactive architecture and feature documentation for the active Spectra LS ESPHome runtime codebase. -->
-<!-- Version: 2026.06.21.2 -->
-<!-- Last updated: 2026-06-21 -->
+<!-- Version: 2026.12.11.1 -->
+<!-- Last updated: 2026-12-11 -->
 
 # Spectra LS Runtime Architecture (Retroactive Baseline)
 
@@ -9,6 +9,27 @@
 This document captures the **current active runtime architecture** for `esphome/spectra_ls_system` so future changes can be made against a stable, explicit baseline.
 
 Entry point: `esphome/spectra_ls_system.yaml`
+
+## Current AppleTV recovery contract (2026-12-11)
+
+One HA package watchdog owns integration reloads. Discovery selects only AppleTV
+media-player config entries; Music Assistant is not reloaded. Two-minute unchanged
+unhealthy context, a persistent three-attempt budget and a global 15-minute cooldown
+replace the four independent guards. App-only idle is a suspected stall, not proven
+playback. One persistent notification remains until stable real metadata returns;
+exhaustion stops retries. See [operator recovery](../wiki/Operations-Runbooks.md#appletv-metadata--blank-oled).
+
+Live-evidence exception: the selected independently active passthrough carrier may
+be the WiiM rather than AppleTV. With exactly one AppleTV, its idle app/missing
+metadata also qualifies for bounded suspicion; no such guessing is done across
+multiple AppleTV players.
+
+The component remains display/blank authority. Speculative firmware blank overrides
+are removed; canonical payload readiness can select an authorized screen but cannot
+override component blank policy. Existing bounded transport/latch behavior remains.
+Runtime and component tracks implemented, touched source versions updated; manifest
+release unchanged for unreleased correction. P1 upstream source unchanged; P2
+consumer parity preserved; P3 reload ownership consolidated.
 
 ## Active include graph (source of truth)
 
@@ -99,6 +120,7 @@ Owned in `packages/spectra-ls-system.yaml`:
 - Runtime passthrough source-only policy is now strict fail-closed outside popup/wake windows: when title/artist/album payload is absent in passthrough context, display-state and renderer suppress now-playing chrome regardless of upstream `playing` heartbeat recency, preventing persistent no-track `Optical In` idle rendering
 - Runtime passthrough source-label/title fallback no longer promotes passthrough source text into cached title outside active source-hint windows, closing a residual path where source-only `Optical In` could bypass no-text suppression and remain render-eligible in idle windows
 - ESP `esp_oled_status` passthrough no-track policy is aligned to fail closed (`-`) instead of source-label fallback text, preventing telemetry/UI validation drift where status exported `Optical In` while strict no-text passthrough policy should be blank
+- Speculative runtime blank-contract overrides are retired; component-authorized canonical payload selection remains, with upstream recovery owned by the HA watchdog.
 - ESP control target diagnostics now emit canonical `ma_active_target` contract value (not stale-friendly-first), preventing route/helper/control-target comparison drift in contract validation
 - Component now-playing contract sensors for artist/album/app/source prefer metadata-stack values first and fallback to entity attrs, preserving contract continuity when source entity attrs degrade transiently
 - ESP status text telemetry cadence is intentionally bounded at 30s for operator log clarity (`esp_control_handoff_status`, `esp_control_target`, `esp_oled_status`, `arylic_http_scheme`, `arylic_http_transport`) to avoid repeated unchanged logs

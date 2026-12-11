@@ -1,6 +1,6 @@
 <!-- Description: Practical operations runbooks for docs parity, runtime validation, deployment proof, and rollback readiness. -->
-<!-- Version: 2026.08.01.3 -->
-<!-- Last updated: 2026-08-01 -->
+<!-- Version: 2026.12.11.1 -->
+<!-- Last updated: 2026-12-11 -->
 
 # Operations Runbooks
 
@@ -16,6 +16,36 @@ Need the full install→validate→rollback flow in one page? Use [Complete Oper
 | Runtime change needs proof | Runtime-impacting change runbook |
 | Wiki sync is failing | Wiki sync failed runbook |
 | Bug needs triage routing | Bug intake to execution runbook |
+
+## AppleTV metadata / blank OLED
+
+The watchdog discovers AppleTV players and reloads only their integration entry.
+It waits for two minutes of unchanged unhealthy context; attempts are spaced by
+at least 15 minutes, with at most three attempts per incident. Attempts and spacing
+survive HA restarts. A selected idle app with no metadata is only **suspected**
+stalled: HA cannot prove from this state whether you are actually watching video.
+Normal idle without selected app context is not reloaded.
+The exception is independently playing/paused/buffering Optical/Line-In/AUX/Coax/HDMI/ARC
+on the selected carrier with exactly one AppleTV: its idle app without metadata
+also qualifies as suspicion. This still does not prove what AppleTV is playing.
+
+Check `sensor.spectra_ls_appletv_health` and
+`input_text.spectra_ls_appletv_recovery_result`. Home Assistant shows one persistent
+notification while recovery is unconfirmed. If the reload service fails, the attempt
+is still counted and its error is visible in the watchdog automation trace. At three
+failed attempts, automatic reloads stop. Check AppleTV connectivity/pairing and
+integration diagnostics; do not repeatedly reload Music Assistant.
+
+Actual playing/paused/buffering state **with title or artist metadata**, stable for
+one minute and updated after the attempt, resets the breaker and dismisses the
+notification. Idle or availability alone does not. After correcting the upstream
+cause, manually setting `input_number.spectra_ls_appletv_recovery_attempts` to `0`
+re-arms recovery without bypassing the 15-minute cooldown. Ambiguous multi-player
+discovery is reported in the health sensor and does not reload any entry.
+
+Deployment: validate HA configuration, restart HA to load the new package helpers
+and component code, then verify the health entities and automation are loaded.
+Firmware cleanup requires compile and OTA independently of HA activation.
 
 ## Documentation parity runbook
 

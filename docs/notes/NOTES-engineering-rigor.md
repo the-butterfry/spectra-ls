@@ -1,10 +1,20 @@
 <!-- Description: Engineering rigor baseline for custom-component migration decisions, contract inventory, and explicit tough-spot tracking. -->
-<!-- Version: 2026.06.22.2 -->
-<!-- Last updated: 2026-06-22 -->
+<!-- Version: 2026.12.11.1 -->
+<!-- Last updated: 2026-12-11 -->
 
 # NOTES — Engineering Rigor Baseline
 
 ## Intent (non-negotiable)
+
+### AppleTV corrective slice inventory (2026-12-11)
+
+- Live evidence Plan Delta: component selected the WiiM carrier, whose upstream media player reported playing/Optical In; the sole AppleTV remained idle/YouTube/no metadata. Accept independently active passthrough carrier context as bounded suspicion for that sole AppleTV, not as playback proof. Do not extrapolate the source to multiple AppleTV entries.
+- `packages/spectra_ls_hw_status.yaml`: one reload writer, `spectra_ls_monitor_appletv_integration_health`. `integration_entities('apple_tv')` and `config_entry_id()` select only AppleTV entries; the Music Assistant mirror is not a recovery target. Discovery ambiguity fails closed.
+- `sensor.spectra_ls_appletv_health` reports healthy/idle/suspected_stall/unreachable/ambiguous/not_configured. `binary_sensor.spectra_ls_appletv_integration_unhealthy` preserves the existing health entity contract. Persistent attempt count, entry identity and timestamp live in `input_number.spectra_ls_appletv_recovery_attempts`, `input_text.spectra_ls_appletv_recovery_entry`, `input_datetime.spectra_ls_appletv_last_reload`; result telemetry is `input_text.spectra_ls_appletv_recovery_result`.
+- `custom_components/spectra_ls/metadata_stack.py` owns display/blank metadata contracts; `esphome/spectra_ls_system/spectra-ls-peripherals.yaml` consumes them. App presence alone does not permit a display keepalive. Existing legitimate source/progress evidence remains supported.
+- High severity: upstream idle + YouTube + no title/artist cannot distinguish a stalled transport from a genuinely idle app. Mitigation: selected app context only, sustained two-minute snapshot, three attempts, 15-minute global spacing, persistent notification, no automatic reset on idle. Medium severity: independent old cooldowns and Music Assistant reload targets are retired. No selector forcing, dual write or legacy revival.
+- Runtime track implemented; component track implemented; version review complete for touched sources, release manifest unchanged for unreleased correction. P1 source stays AppleTV; P2 component/runtime metadata parity remains; P3 recovery writer consolidated in HA package.
+- Remaining root-cause evidence gap: actual pyatv connection/exception diagnostics when the AppleTV entity stalls. Manual reload restoring playing/title metadata proves the upstream recovery boundary, not a particular AppleTV protocol bug. End-to-end success requires healthy upstream metadata and OLED output after activation, not merely valid YAML.
 
 - No cowboy changes.
 - No assumptions presented as fact.

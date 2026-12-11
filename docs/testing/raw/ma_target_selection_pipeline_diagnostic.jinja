@@ -1,6 +1,6 @@
 {# Description: Raw copy/paste Jinja template for component-only target-selection and control/meta alignment diagnostics. #}
-{# Version: 2026.11.14.1 #}
-{# Last updated: 2026-11-14 #}
+{# Version: 2026.12.11.1 #}
+{# Last updated: 2026-12-11 #}
 
 {# =========================
   Component Target-Selection + Route/Meta Alignment Diagnostic
@@ -29,6 +29,7 @@
 
 {% set prep_validation = state_attr('sensor.shadow_active_target', 'metadata_prep_validation') or {} %}
 {% set prep_values = prep_validation['values'] if prep_validation is mapping and 'values' in prep_validation else {} %}
+{% set prep_checks = prep_validation['checks'] if prep_validation is mapping and 'checks' in prep_validation else {} %}
 {% set prep_blockers = prep_validation['blocking_reasons'] if prep_validation is mapping and 'blocking_reasons' in prep_validation else [] %}
 {% set prep_ready = prep_validation['ready_for_metadata_handoff'] if prep_validation is mapping and 'ready_for_metadata_handoff' in prep_validation else false %}
 
@@ -37,6 +38,8 @@
 {% set canonical_now_playing = prep_values.canonical_now_playing_entity if prep_values is mapping and prep_values.canonical_now_playing_entity is defined else '' %}
 {% set canonical_alignment = prep_values.canonical_alignment_state if prep_values is mapping and prep_values.canonical_alignment_state is defined else '' %}
 {% set canonical_cause = prep_values.canonical_cause_hint if prep_values is mapping and prep_values.canonical_cause_hint is defined else '' %}
+{% set oled_blank_contract = prep_values.now_playing_oled_blank_contract if prep_values is mapping and prep_values.now_playing_oled_blank_contract is defined else false %}
+{% set oled_blank_reason = prep_values.now_playing_oled_blank_reason if prep_values is mapping and prep_values.now_playing_oled_blank_reason is defined else '' %}
 
 {% set winner_entity = prep_values.component_now_playing_selection_winner_entity if prep_values is mapping and prep_values.component_now_playing_selection_winner_entity is defined else '' %}
 {% set winner_source = prep_values.component_now_playing_selection_winner_source if prep_values is mapping and prep_values.component_now_playing_selection_winner_source is defined else '' %}
@@ -91,6 +94,9 @@
 - canonical now playing: **{{ canonical_now_playing if canonical_now_playing not in invalid else 'missing' }}**
 - alignment state: **{{ canonical_alignment if canonical_alignment not in invalid else 'missing' }}**
 - cause hint: **{{ canonical_cause if canonical_cause not in invalid else 'missing' }}**
+- OLED blank contract: **{{ oled_blank_contract }}** (reason=`{{ oled_blank_reason if oled_blank_reason not in invalid else 'missing' }}`)
+- source/progress keepalive=`{{ prep_checks.passthrough_source_only_keepalive_ready if prep_checks is mapping and prep_checks.passthrough_source_only_keepalive_ready is defined else 'missing' }}`
+- AppleTV health=`{{ states('sensor.spectra_ls_appletv_health') }}`, recovery=`{{ states('input_text.spectra_ls_appletv_recovery_result') }}`
 - metadata prep ready: **{{ metadata_ready }}**
 - metadata blockers: **{{ prep_blockers if (prep_blockers | count) > 0 else [] }}**
 
@@ -102,7 +108,7 @@
 {% elif not control_aligned %}
 - Control route mismatch: run `spectra_ls.run_auto_select_scaffold` (`dry_run=false`, `force=true`) and re-check whether `component_active_target` converges to `route_trace.active_target`.
 {% elif not metadata_ready %}
-- Metadata prep is blocked: inspect `metadata_blockers` and `canonical_cause_hint` in `sensor.shadow_active_target` before changing selector policy.
+- Metadata prep is blocked: inspect `metadata_blockers`, `canonical_cause_hint`, and passthrough keepalive checks in `sensor.shadow_active_target` before changing selector policy.
 {% else %}
 - Mixed posture detected; capture immediate before/after snapshots around source switch to isolate transition gate and authority source drift.
 {% endif %}

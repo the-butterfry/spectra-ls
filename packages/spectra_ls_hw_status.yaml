@@ -1,7 +1,7 @@
-# Description: Spectra LS hardware play-state polling via UART-over-TCP.
-# Version: 2026.11.15.1
-# Last updated: 2026-11-15
-# Update version/date whenever you change this file.
+# Description: Hardware status polling and single-owner AppleTV metadata recovery watchdog.
+# Version: 2026.12.11.1
+# Last updated: 2026-12-11
+# PARITY DIRECTIVE: Behavior/contract edits require runtime/component and version parity review.
 
 command_line:
   - sensor:
@@ -21,18 +21,96 @@ command_line:
         - rooms
       scan_interval: 3600
 
+input_number:
+  spectra_ls_appletv_recovery_attempts:
+    name: AppleTV recovery attempts
+    min: 0
+    max: 3
+    step: 1
+    mode: box
+
+input_datetime:
+  spectra_ls_appletv_last_reload:
+    name: AppleTV last recovery attempt
+    has_date: true
+    has_time: true
+
+input_text:
+  spectra_ls_appletv_recovery_entry:
+    name: AppleTV recovery config entry
+    max: 100
+  spectra_ls_appletv_recovery_result:
+    name: AppleTV recovery result
+    max: 100
 
 template:
   - sensor:
       - name: Spectra LS HW Playing Host
-        state: >-
-          {{ state_attr('sensor.spectra_ls_hw_status','playing_host') or '' }}
+        state: "{{ state_attr('sensor.spectra_ls_hw_status', 'playing_host') or '' }}"
       - name: Spectra LS HW Playing Entity
-        state: >-
-          {{ state_attr('sensor.spectra_ls_hw_status','playing_entity') or '' }}
+        state: "{{ state_attr('sensor.spectra_ls_hw_status', 'playing_entity') or '' }}"
       - name: Spectra LS HW Playing Label
+        state: "{{ state_attr('sensor.spectra_ls_hw_status', 'playing_label') or '' }}"
+  - trigger:
+      - platform: time_pattern
+        seconds: "/30"
+      - platform: homeassistant
+        event: start
+    action:
+      - variables:
+          players: >-
+            {{ integration_entities('apple_tv') | select('match', '^media_player[.]')
+               | list }}
+          selected: "{{ states('sensor.component_now_playing_entity') }}"
+          player: >-
+            {{ selected if selected in players else (players[0] if players | count == 1 else '') }}
+          player_state: "{{ states(player) if player else 'unknown' }}"
+          title: "{{ state_attr(player, 'media_title') | default('', true) | trim }}"
+          artist: "{{ state_attr(player, 'media_artist') | default('', true) | trim }}"
+          app: "{{ state_attr(player, 'app_name') | default('', true) | trim | lower }}"
+          entry: "{{ config_entry_id(player) if player else '' }}"
+          passthrough_playback: >-
+            {{ states(selected) in ['playing', 'paused', 'buffering']
+               and (state_attr(selected, 'source') | default('', true) | lower)
+                   is search('optical|line.in|aux|coax|hdmi|(^|[^a-z])arc([^a-z]|$)')
+               and players | count == 1 }}
+          health: >-
+            {% set placeholders = ['', 'unknown', 'unavailable', 'none', 'null'] %}
+            {% set payload = title | lower not in placeholders or artist | lower not in placeholders %}
+            {% if players | count == 0 %}
+              not_configured
+            {% elif not player or not entry %}
+              ambiguous
+            {% elif player_state in ['unknown', 'unavailable'] %}
+              unreachable
+            {% elif player_state in ['playing', 'paused', 'buffering'] %}
+              {{ 'healthy' if payload else 'suspected_stall' }}
+            {% elif player_state == 'idle' and (player == selected or passthrough_playback)
+                and not payload and app not in placeholders %}
+              suspected_stall
+            {% else %}
+              idle
+            {% endif %}
+    sensor:
+      - name: Spectra LS AppleTV Health
+        unique_id: spectra_ls_appletv_health
+        state: "{{ health | trim }}"
+        attributes:
+          player: "{{ player }}"
+          config_entry_id: "{{ entry }}"
+          upstream_state: "{{ player_state }}"
+          upstream_app: "{{ app }}"
+          passthrough_playback: "{{ passthrough_playback }}"
+          reason: >-
+            {{ 'app_without_playback_metadata' if health | trim == 'suspected_stall'
+               else health | trim }}
+  - binary_sensor:
+      - name: Spectra LS AppleTV Integration Unhealthy
+        unique_id: spectra_ls_appletv_integration_unhealthy
         state: >-
-          {{ state_attr('sensor.spectra_ls_hw_status','playing_label') or '' }}
+          {{ states('sensor.spectra_ls_appletv_health') in ['suspected_stall', 'unreachable'] }}
+        attributes:
+          reason: "{{ state_attr('sensor.spectra_ls_appletv_health', 'reason') }}"
 
 automation:
   - id: spectra_ls_hw_status_refresh_now_playing
@@ -50,112 +128,131 @@ automation:
         seconds: "/15"
     action:
       - choose:
-          - conditions:
-              - condition: template
-                value_template: >-
-                  {% set st = states('sensor.component_now_playing_state') | lower %}
-                  {{ st in ['playing','paused'] }}
+          - conditions: "{{ states('sensor.component_now_playing_state') in ['playing', 'paused'] }}"
             sequence:
               - service: homeassistant.update_entity
                 data:
                   entity_id: sensor.spectra_ls_hw_status
-          - conditions:
-              - condition: template
-                value_template: >-
-                  {{ trigger.platform == 'state' and trigger.entity_id == 'sensor.component_now_playing_state' }}
-              - condition: template
-                value_template: >-
-                  {% set st = states('sensor.component_now_playing_state') | lower %}
-                  {{ st not in ['playing','paused'] }}
+          - conditions: "{{ trigger.platform == 'state' and trigger.entity_id == 'sensor.component_now_playing_state' }}"
             sequence:
               - service: homeassistant.update_entity
                 data:
                   entity_id: sensor.spectra_ls_hw_status
 
-  - id: spectra_ls_recover_now_playing_after_appletv_bounce
-    alias: "Spectra LS: Recover now-playing after AppleTV bounce"
-    mode: restart
-    max_exceeded: silent
-    trigger:
-      - platform: state
-        entity_id: media_player.the_oracle_2
-        from: "unavailable"
-        to: "playing"
-      - platform: state
-        entity_id: media_player.the_oracle_2
-        from: "unknown"
-        to: "playing"
-      - platform: state
-        entity_id: media_player.the_oracle_2
-        from: "unavailable"
-        to: "paused"
-      - platform: state
-        entity_id: media_player.the_oracle_2
-        from: "unknown"
-        to: "paused"
-    action:
-      - service: spectra_ls.run_metadata_resolver_scaffold
-        data:
-          dry_run: false
-          force: true
-          correlation_id: "appletv_recovery"
-      - delay:
-          seconds: 1
-      - service: homeassistant.update_entity
-        data:
-          entity_id: sensor.spectra_ls_hw_status
-
-  - id: spectra_ls_recover_appletv_metadata_stall_profile
-    alias: "Spectra LS: Recover AppleTV metadata stall (guarded profile)"
+  - id: spectra_ls_monitor_appletv_integration_health
+    alias: "Spectra LS: Monitor AppleTV integration health (guarded reload)"
     mode: single
-    max_exceeded: silent
     trigger:
-      - platform: state
-        entity_id: sensor.spectra_ls_system_esp_oled_status
-        to: "audio|blank"
-        for:
-          seconds: 90
-    condition:
-      - condition: template
-        value_template: >-
-          {% set lp = this.attributes.last_triggered %}
-          {{ lp is none or (as_timestamp(now()) - as_timestamp(lp)) > 1800 }}
-      - condition: template
-        value_template: >-
-          {{ states('sensor.component_now_playing_entity') == 'media_player.the_oracle_2' }}
-      - condition: template
-        value_template: >-
-          {{ states('sensor.component_now_playing_state') | lower == 'playing' }}
-      - condition: template
-        value_template: >-
-          {{ 'optical in' in (states('sensor.component_now_playing_source') | lower) }}
-      - condition: template
-        value_template: >-
-          {{ (states('sensor.component_now_playing_title') | trim) == '' }}
-      - condition: state
-        entity_id: binary_sensor.component_now_playing_display_allowed
-        state: "on"
-      - condition: state
-        entity_id: binary_sensor.component_now_playing_oled_blank
-        state: "off"
-      - condition: template
-        value_template: >-
-          {% set captured = state_attr('binary_sensor.component_now_playing_oled_blank','captured_at') %}
-          {% set age = (as_timestamp(now()) - as_timestamp(captured)) if captured else 999999 %}
-          {{ age <= 120 }}
+      - platform: time_pattern
+        minutes: "/1"
     action:
-      - service: homeassistant.reload_config_entry
-        target:
-          entity_id: media_player.the_oracle_2
-      - delay:
-          seconds: 2
-      - service: spectra_ls.run_metadata_resolver_scaffold
-        data:
-          dry_run: false
-          force: true
-          correlation_id: "appletv_stall_profile_recovery"
-      - delay:
-          seconds: 1
-      - service: homeassistant.update_entity
-        data:
-          entity_id: sensor.spectra_ls_hw_status
+      - variables:
+          player: "{{ state_attr('sensor.spectra_ls_appletv_health', 'player') or '' }}"
+          entry: "{{ state_attr('sensor.spectra_ls_appletv_health', 'config_entry_id') or '' }}"
+          attempts: "{{ states('input_number.spectra_ls_appletv_recovery_attempts') | int(0) }}"
+      - choose:
+          - conditions:
+              - condition: state
+                entity_id: sensor.spectra_ls_appletv_health
+                state: healthy
+                for: "00:01:00"
+              - condition: template
+                value_template: >-
+                  {{ attempts > 0
+                     and entry == states('input_text.spectra_ls_appletv_recovery_entry')
+                     and as_timestamp(now()) - as_timestamp(states.sensor.spectra_ls_appletv_health.last_updated) >= 60
+                     and states[player].last_updated.timestamp() >=
+                       as_timestamp(states('input_datetime.spectra_ls_appletv_last_reload'), 0) }}
+            sequence:
+              - service: input_number.set_value
+                target:
+                  entity_id: input_number.spectra_ls_appletv_recovery_attempts
+                data:
+                  value: 0
+              - service: input_text.set_value
+                target:
+                  entity_id: input_text.spectra_ls_appletv_recovery_result
+                data:
+                  value: recovered_metadata
+              - service: persistent_notification.dismiss
+                data:
+                  notification_id: spectra_ls_appletv_recovery
+          - conditions:
+              - condition: state
+                entity_id: binary_sensor.spectra_ls_appletv_integration_unhealthy
+                state: "on"
+                for: "00:02:00"
+              - condition: template
+                value_template: >-
+                  {{ player != '' and entry != '' and config_entry_id(player) == entry
+                     and player in integration_entities('apple_tv')
+                     and as_timestamp(now()) - as_timestamp(states.sensor.spectra_ls_appletv_health.last_updated) >= 120 }}
+            sequence:
+              - if:
+                  - condition: template
+                    value_template: "{{ entry != states('input_text.spectra_ls_appletv_recovery_entry') }}"
+                then:
+                  - service: input_number.set_value
+                    target:
+                      entity_id: input_number.spectra_ls_appletv_recovery_attempts
+                    data:
+                      value: 0
+                  - service: input_text.set_value
+                    target:
+                      entity_id: input_text.spectra_ls_appletv_recovery_entry
+                    data:
+                      value: "{{ entry }}"
+              - variables:
+                  attempts: "{{ states('input_number.spectra_ls_appletv_recovery_attempts') | int(0) }}"
+              - if:
+                  - condition: template
+                    value_template: "{{ attempts >= 3 }}"
+                then:
+                  - service: input_text.set_value
+                    target:
+                      entity_id: input_text.spectra_ls_appletv_recovery_result
+                    data:
+                      value: exhausted
+                  - service: persistent_notification.create
+                    data:
+                      notification_id: spectra_ls_appletv_recovery
+                      title: AppleTV recovery stopped
+                      message: >-
+                        {{ player }} has no verified playback metadata after three recovery attempts.
+                        No further reloads will run. Check AppleTV connectivity/pairing and HA integration
+                        diagnostics. Healthy playback metadata resets the breaker; after correcting
+                        the cause, you can manually set AppleTV recovery attempts to 0.
+                  - stop: AppleTV recovery circuit breaker open
+              - condition: template
+                value_template: >-
+                  {{ as_timestamp(now()) -
+                     as_timestamp(states('input_datetime.spectra_ls_appletv_last_reload'), 0) >= 900 }}
+              - service: input_number.increment
+                target:
+                  entity_id: input_number.spectra_ls_appletv_recovery_attempts
+              - service: input_datetime.set_datetime
+                target:
+                  entity_id: input_datetime.spectra_ls_appletv_last_reload
+                data:
+                  timestamp: "{{ as_timestamp(now()) }}"
+              - service: input_text.set_value
+                target:
+                  entity_id: input_text.spectra_ls_appletv_recovery_result
+                data:
+                  value: reloading
+              - service: persistent_notification.create
+                data:
+                  notification_id: spectra_ls_appletv_recovery
+                  title: AppleTV metadata recovery
+                  message: >-
+                    {{ player }} is {{ states('sensor.spectra_ls_appletv_health') }}.
+                    Attempt {{ attempts + 1 }}/3; reloading only its AppleTV config entry.
+                    Recovery is not confirmed until real playback metadata returns.
+              - service: homeassistant.reload_config_entry
+                data:
+                  entry_id: "{{ entry }}"
+              - service: input_text.set_value
+                target:
+                  entity_id: input_text.spectra_ls_appletv_recovery_result
+                data:
+                  value: awaiting_metadata

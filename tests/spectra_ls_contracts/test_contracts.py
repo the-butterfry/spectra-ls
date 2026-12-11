@@ -1,10 +1,11 @@
 # Description: Contract-shape regression tests for Spectra LS metadata/selection/validation workflows.
-# Version: 2026.08.18.4
-# Last updated: 2026-08-18
+# Version: 2026.12.11.1
+# Last updated: 2026-12-11
 
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime, timedelta
 import unittest
 
 from tests.spectra_ls_contracts.harness import FakeCoordinator, FakeHass, FakeState, load_spectra_modules
@@ -244,6 +245,8 @@ class SpectraContractTests(unittest.TestCase):
                         state="idle",
                         attributes={
                             "source": "Optical In",
+                            "media_position": 12.0,
+                            "media_duration": 240.0,
                             "friendly_name": "Kitchen Speakers",
                         },
                     ),
@@ -268,6 +271,111 @@ class SpectraContractTests(unittest.TestCase):
         self.assertTrue(bool(checks.get("passthrough_source_only_keepalive_ready", False)))
         self.assertEqual(values.get("canonical_oled_posture"), "passthrough_no_track_metadata")
         self.assertFalse(bool(values.get("now_playing_oled_blank_contract", True)))
+
+    def test_metadata_prep_app_context_alone_does_not_prove_playback(self) -> None:
+        coordinator = FakeCoordinator(
+            hass=FakeHass(
+                {
+                    "media_player.kitchen_wiim": FakeState(
+                        state="idle",
+                        attributes={
+                            "source": "Optical In",
+                            "friendly_name": "Kitchen WiiM",
+                        },
+                    ),
+                    "media_player.the_oracle_2": FakeState(
+                        state="idle",
+                        attributes={
+                            "app_name": "YouTube",
+                            "friendly_name": "The Oracle 2",
+                        },
+                    ),
+                    "sensor.component_now_playing_entity": FakeState(state="media_player.the_oracle_2"),
+                }
+            )
+        )
+        workflow = self.MetadataStackWorkflow(coordinator)
+        coordinator._scaffold_payload["metadata_resolver_plan"] = {
+            "selected_meta_entity": "media_player.the_oracle_2",
+        }
+
+        packet = workflow.build_metadata_prep_validation(
+            route_trace={
+                "active_target": "media_player.kitchen_wiim",
+                "decision": "route_linkplay_tcp",
+            },
+            contract_validation={"valid": True},
+        )
+
+        values = packet.get("values", {})
+        self.assertFalse(bool(values.get("now_playing_display_allowed", True)))
+        self.assertTrue(bool(values.get("now_playing_oled_blank_contract", False)))
+
+    def test_metadata_prep_selected_idle_app_does_not_override_blank_contract(self) -> None:
+        coordinator = FakeCoordinator(
+            hass=FakeHass(
+                {
+                    "media_player.the_oracle_2": FakeState(
+                        state="idle",
+                        attributes={
+                            "app_name": "YouTube",
+                            "friendly_name": "The Oracle 2",
+                        },
+                    ),
+                    "sensor.component_now_playing_entity": FakeState(state="media_player.the_oracle_2"),
+                }
+            )
+        )
+        workflow = self.MetadataStackWorkflow(coordinator)
+        coordinator._scaffold_payload["metadata_resolver_plan"] = {
+            "selected_meta_entity": "media_player.the_oracle_2",
+        }
+
+        packet = workflow.build_metadata_prep_validation(
+            route_trace={
+                "active_target": "media_player.the_oracle_2",
+                "decision": "route_linkplay_tcp",
+            },
+            contract_validation={"valid": True},
+        )
+
+        values = packet.get("values", {})
+        self.assertFalse(bool(values.get("now_playing_display_allowed", True)))
+        self.assertTrue(bool(values.get("now_playing_oled_blank_contract", False)))
+
+    def test_metadata_prep_stale_app_context_stays_blank(self) -> None:
+        stale_anchor = datetime.now(UTC) - timedelta(hours=2)
+        coordinator = FakeCoordinator(
+            hass=FakeHass(
+                {
+                    "media_player.the_oracle_2": FakeState(
+                        state="idle",
+                        attributes={
+                            "app_name": "YouTube",
+                            "friendly_name": "The Oracle 2",
+                        },
+                        last_changed=stale_anchor,
+                        last_updated=stale_anchor,
+                    ),
+                    "sensor.component_now_playing_entity": FakeState(state="media_player.the_oracle_2"),
+                }
+            )
+        )
+        workflow = self.MetadataStackWorkflow(coordinator)
+        coordinator._scaffold_payload["metadata_resolver_plan"] = {
+            "selected_meta_entity": "media_player.the_oracle_2",
+        }
+
+        packet = workflow.build_metadata_prep_validation(
+            route_trace={
+                "active_target": "media_player.the_oracle_2",
+                "decision": "route_linkplay_tcp",
+            },
+            contract_validation={"valid": True},
+        )
+
+        values = packet.get("values", {})
+        self.assertTrue(bool(values.get("now_playing_oled_blank_contract", False)))
 
 
 if __name__ == "__main__":

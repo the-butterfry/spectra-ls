@@ -1,8 +1,21 @@
 <!-- Description: Specification and phased roadmap for the Spectra LS custom Home Assistant component developed in parallel with existing runtime. -->
-<!-- Version: 2026.08.24.5 -->
-<!-- Last updated: 2026-08-24 -->
+<!-- Version: 2026.12.11.1 -->
+<!-- Last updated: 2026-12-11 -->
 
 # Spectra LS Custom Component — Specification + Roadmap
+
+## AppleTV corrective slice (2026-12-11)
+
+Live-evidence Plan Delta: an independently active passthrough carrier can justify
+bounded suspicion for the sole AppleTV even when resolver selection is the carrier.
+
+Plan Delta: component metadata authority does not fabricate healthy playback from
+idle app context. Recovery belongs to a single discovery-based HA package watchdog;
+component preparation and ESP consumer cleanup are implemented together. Both
+source versions reviewed; manifest release unchanged for unreleased corrective work.
+P1 source remains AppleTV; P2 metadata/blank consumer parity is preserved; P3 reload
+ownership is consolidated without forced resolver writes. Upstream transport root
+cause and actual OLED recovery require live evidence.
 
 ## Purpose
 

@@ -1,5 +1,5 @@
 <!-- Description: Specification and phased roadmap for the Spectra LS custom Home Assistant component developed in parallel with existing runtime. -->
-<!-- Version: 2026.12.11.6 -->
+<!-- Version: 2026.12.11.7 -->
 <!-- Last updated: 2026-12-11 -->
 
 # Spectra LS Custom Component — Specification + Roadmap
@@ -9,8 +9,11 @@ sleep-pin pull configuration and physical wake verification are in progress;
 component target/route/volume coherence remains deferred pending a joint contract
 and parity validation. Component release metadata remains unchanged; no ownership
 cutover is implied.
-An additive HA packet now specifies the target-bound inputs; the remote consumer
-and offline-cache policy remain open, so this is not a parity-closure claim.
+An additive HA packet specifies the target-bound inputs; the consumer is implemented
+in source, but deployment and live parity remain open.
+Consumer Plan Delta: require the live, target-matched packet for volume and mute;
+offline cached writes are suspended until a safe contract is approved. Direct TCP
+remains; component routing authority and release metadata are unchanged.
 
 ## AppleTV corrective slice (2026-12-11)
 

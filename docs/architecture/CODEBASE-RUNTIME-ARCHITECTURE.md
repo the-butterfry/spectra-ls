@@ -1,5 +1,5 @@
 <!-- Description: Retroactive architecture and feature documentation for the active Spectra LS ESPHome runtime codebase. -->
-<!-- Version: 2026.12.11.9 -->
+<!-- Version: 2026.12.11.10 -->
 <!-- Last updated: 2026-12-11 -->
 
 # Spectra LS Runtime Architecture (Retroactive Baseline)
@@ -13,9 +13,10 @@ Entry point: `esphome/spectra_ls_system.yaml`
 The standalone C6 remote has a separate firmware entry point,
 `esphome/spectra_ls_remote.yaml`. The first correction removes
 charge-estimate-based sleep inhibition and gates guarded actions; it has been
-uploaded, but physical wake behavior remains unverified. Current target, host and volume inputs are not an atomic
-target-bound contract. Component-route coherence, delivery acknowledgment and
-physical wake validation remain open; see the engineering-rigor inventory.
+uploaded, with encoder-turn wake observed. Deployed target, host and volume inputs
+are not yet an atomic target-bound contract. Component-route coherence, delivery
+acknowledgment and physical button-wake validation remain open; see the
+engineering-rigor inventory.
 Before entering EXT1 sleep, the C6 remote configures RTC-domain pull-ups on the
 encoder phase and both buttons; GPIO configuration errors block sleep and are
 logged. Following an operator-reported encoder turn, an EXT1 wake identified
@@ -27,8 +28,14 @@ Per-boot diagnostic counts distinguish queued, locally written, failed and
 dropped commands; a socket write is not confirmation that the player acted.
 The additive `sensor.spectra_ls_remote_control_packet` binds the component's
 ready target and LinkPlay host/port to that target's volume and mute attributes.
-It rejects mismatched or unsupported routes. The firmware does not yet consume
-this packet; offline-cache policy and consumer parity remain open.
+It rejects mismatched or unsupported routes. The pending firmware consumer parses
+the packet atomically, matches it to the active target, and anchors volume/mute
+to that target. Missing state, a target mismatch, or loss of the HA subscription
+blocks the corresponding direct command; the old offline cached-route fallback
+is suspended. Direct TCP is retained. Packet changes may follow a command, so
+local shadow state avoids rebasing on a recent echo. Queuing and local socket
+writes are not player acknowledgment. Firmware deployment and live parity remain
+open; component authority and release metadata are unchanged.
 
 ## Paired HA Device Builder build route
 

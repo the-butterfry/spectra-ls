@@ -1,5 +1,5 @@
 # Description: Standalone ESPHome config for Spectra LS Remote tabletop control box (encoder + transport buttons + battery telemetry).
-# Version: 2026.12.11.6
+# Version: 2026.12.11.7
 # Last updated: 2026-12-11
 # PARITY DIRECTIVE: Review remote behavior and control contracts against the component and version metadata in the same slice.
 # Notes:
@@ -19,19 +19,11 @@ substitutions:
   remote_force_target_enabled: "false"
   remote_forced_target: media_player.kitchen_wiim
   remote_target_helper: sensor.component_active_target
-  remote_esp_control_target_sensor: sensor.spectra_ls_system_esp_control_target
+  remote_control_packet_sensor: sensor.spectra_ls_remote_control_packet
   remote_fallback_target_sensor: sensor.component_now_playing_entity
-  remote_control_host_sensor: sensor.spectra_ls_system_esp_control_host
-  remote_control_hosts_sensor: sensor.spectra_ls_system_esp_control_hosts
-  remote_control_port_sensor: sensor.spectra_ls_system_esp_control_port
-  remote_control_host_sensor_prefixed: sensor.living_room_spectra_ls_system_esp_control_host
-  remote_control_hosts_sensor_prefixed: sensor.living_room_spectra_ls_system_esp_control_hosts
-  remote_control_port_sensor_prefixed: sensor.living_room_spectra_ls_system_esp_control_port
   remote_source_sensor: sensor.component_now_playing_source
   remote_now_playing_state_sensor: sensor.component_now_playing_state
-  remote_active_volume_sensor: media_player.kitchen_wiim
   remote_volume_acceleration_helper: input_boolean.spectra_ls_remote_volume_acceleration
-  remote_direct_control_default_port: "8899"
 
   # Hardware pins (baseline defaults for ESP32-C6 Super Mini bring-up)
   encoder_pin_a: "2"
@@ -64,7 +56,6 @@ substitutions:
   remote_living_room_light_entity: light.living_room_lights
   remote_unresolved_log_interval_ms: "1500"
   remote_direct_transport_enabled: "true"
-  remote_control_center_offline_direct_fallback: "true"
 
   # Battery model
   remote_has_battery: "true"
@@ -99,6 +90,7 @@ esphome:
   includes:
     - <driver/rtc_io.h>
     - arylic_tcp_remote.h
+    - remote_control_route.h
   on_boot:
     - priority: 800
       then:
@@ -133,6 +125,11 @@ api:
   id: remote_ha_api
   homeassistant_states: true
   homeassistant_services: true
+  on_client_disconnected:
+    - lambda: |-
+        if (!id(remote_ha_api).is_connected_with_state_subscription()) {
+          id(remote_route_valid) = false;
+        }
 
 ota:
   - platform: esphome
@@ -170,6 +167,14 @@ time:
     id: remote_ha_time
 
 globals:
+  - id: remote_live_packet
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: remote_route_valid
+    type: bool
+    restore_value: no
+    initial_value: "false"
   - id: remote_boot_wake_cause
     type: int
     restore_value: no
@@ -230,30 +235,10 @@ globals:
     type: float
     restore_value: no
     initial_value: "0.5"
-  - id: remote_volume_level_shadow_before_send
-    type: float
-    restore_value: no
-    initial_value: "0.5"
-  - id: remote_volume_action_allowed
-    type: bool
-    restore_value: no
-    initial_value: "false"
   - id: remote_next_action_allowed
     type: bool
     restore_value: no
     initial_value: "false"
-  - id: remote_route_host_last_valid
-    type: std::string
-    restore_value: yes
-    initial_value: '""'
-  - id: remote_route_hosts_last_valid
-    type: std::string
-    restore_value: yes
-    initial_value: '""'
-  - id: remote_route_port_last_valid
-    type: std::string
-    restore_value: yes
-    initial_value: '""'
   - id: remote_last_volume_sensor_ms
     type: uint32_t
     restore_value: no
@@ -387,8 +372,8 @@ text_sensor:
     icon: mdi:transit-connection-variant
     update_interval: 30s
     lambda: |-
-      if (id(remote_ha_api).is_connected()) return {"direct_wifi"};
-      return {"wifi_disconnected"};
+      if (id(remote_ha_api).is_connected_with_state_subscription()) return {"direct_wifi"};
+      return {"ha_disconnected"};
 
   - platform: template
     name: "Remote Transport Mode"
@@ -396,95 +381,52 @@ text_sensor:
     icon: mdi:lan-connect
     update_interval: 30s
     lambda: |-
-      if (id(remote_ha_api).is_connected()) {
-        return {"wifi_api_live"};
-      }
-      const bool has_cached_route = !id(remote_route_hosts_last_valid).empty() || !id(remote_route_host_last_valid).empty();
-      if (${remote_control_center_offline_direct_fallback} && has_cached_route) {
-        return {"wifi_offline_direct_fallback"};
-      }
-      if (${remote_control_center_offline_direct_fallback} && !has_cached_route) {
-        return {"wifi_offline_no_route_cached"};
-      }
-      return {"wifi_buffered_waiting_api"};
+      if (!id(remote_ha_api).is_connected_with_state_subscription()) return {"wifi_waiting_ha"};
+      esphome::remote_control::Route route;
+      if (!id(remote_route_valid) || !id(remote_active_target).has_state() ||
+          !esphome::remote_control::parse_route(id(remote_live_packet), route) ||
+          id(remote_active_target).state != route.target) return {"wifi_waiting_route"};
+      return {"wifi_api_live"};
 
   - platform: homeassistant
     id: remote_active_target
     entity_id: ${remote_target_helper}
     internal: true
   - platform: homeassistant
+    id: remote_control_packet
+    entity_id: ${remote_control_packet_sensor}
+    internal: true
+    on_value:
+      - lambda: |-
+          esphome::remote_control::Route incoming;
+          if (!esphome::remote_control::parse_route(x, incoming)) {
+            id(remote_route_valid) = false;
+            ESP_LOGW("remote", "control packet unavailable or invalid");
+            return;
+          }
+          const uint32_t now = millis();
+          esphome::remote_control::Route previous;
+          const bool changed = !id(remote_route_valid) ||
+              !esphome::remote_control::parse_route(id(remote_live_packet), previous) ||
+              incoming.target != previous.target || incoming.hosts != previous.hosts ||
+              incoming.port != previous.port;
+          if (std::isfinite(incoming.volume)) {
+            id(remote_last_volume_sensor_ms) = now;
+            if (changed || !std::isfinite(previous.volume) ||
+                now - id(remote_last_volume_step_ms) >= (uint32_t) ${remote_volume_reanchor_idle_ms}) {
+              id(remote_volume_level_shadow) = incoming.volume;
+            }
+          }
+          if (incoming.mute >= 0 &&
+              (changed || previous.mute < 0 ||
+               now - id(remote_last_mute_ms) >= (uint32_t) ${mute_cooldown_ms})) {
+            id(remote_mute_state) = incoming.mute == 1;
+          }
+          id(remote_live_packet) = x;
+          id(remote_route_valid) = true;
+  - platform: homeassistant
     id: remote_fallback_target
     entity_id: ${remote_fallback_target_sensor}
-    internal: true
-  - platform: homeassistant
-    id: remote_control_host
-    entity_id: ${remote_control_host_sensor}
-    internal: true
-    on_value:
-      - lambda: |-
-          std::string value = x.c_str();
-          std::string low = value;
-          for (auto &c : low) c = (char) ::tolower(c);
-          const bool valid = !(low.empty() || low == "unknown" || low == "unavailable" || low == "none" || low == "null");
-          if (valid) id(remote_route_host_last_valid) = value;
-  - platform: homeassistant
-    id: remote_control_host_prefixed
-    entity_id: ${remote_control_host_sensor_prefixed}
-    internal: true
-    on_value:
-      - lambda: |-
-          std::string value = x.c_str();
-          std::string low = value;
-          for (auto &c : low) c = (char) ::tolower(c);
-          const bool valid = !(low.empty() || low == "unknown" || low == "unavailable" || low == "none" || low == "null");
-          if (valid) id(remote_route_host_last_valid) = value;
-  - platform: homeassistant
-    id: remote_control_hosts
-    entity_id: ${remote_control_hosts_sensor}
-    internal: true
-    on_value:
-      - lambda: |-
-          std::string value = x.c_str();
-          std::string low = value;
-          for (auto &c : low) c = (char) ::tolower(c);
-          const bool valid = !(low.empty() || low == "unknown" || low == "unavailable" || low == "none" || low == "null");
-          if (valid) id(remote_route_hosts_last_valid) = value;
-  - platform: homeassistant
-    id: remote_control_hosts_prefixed
-    entity_id: ${remote_control_hosts_sensor_prefixed}
-    internal: true
-    on_value:
-      - lambda: |-
-          std::string value = x.c_str();
-          std::string low = value;
-          for (auto &c : low) c = (char) ::tolower(c);
-          const bool valid = !(low.empty() || low == "unknown" || low == "unavailable" || low == "none" || low == "null");
-          if (valid) id(remote_route_hosts_last_valid) = value;
-  - platform: homeassistant
-    id: remote_control_port
-    entity_id: ${remote_control_port_sensor}
-    internal: true
-    on_value:
-      - lambda: |-
-          std::string value = x.c_str();
-          std::string low = value;
-          for (auto &c : low) c = (char) ::tolower(c);
-          const bool valid = !(low.empty() || low == "unknown" || low == "unavailable" || low == "none" || low == "null");
-          if (valid) id(remote_route_port_last_valid) = value;
-  - platform: homeassistant
-    id: remote_control_port_prefixed
-    entity_id: ${remote_control_port_sensor_prefixed}
-    internal: true
-    on_value:
-      - lambda: |-
-          std::string value = x.c_str();
-          std::string low = value;
-          for (auto &c : low) c = (char) ::tolower(c);
-          const bool valid = !(low.empty() || low == "unknown" || low == "unavailable" || low == "none" || low == "null");
-          if (valid) id(remote_route_port_last_valid) = value;
-  - platform: homeassistant
-    id: remote_esp_control_target
-    entity_id: ${remote_esp_control_target_sensor}
     internal: true
   - platform: homeassistant
     id: remote_active_source
@@ -860,26 +802,6 @@ sensor:
       id(remote_last_soc_pct) = soc;
       return soc;
 
-  - platform: homeassistant
-    id: remote_active_volume_pct
-    entity_id: ${remote_active_volume_sensor}
-    attribute: volume_level
-    internal: true
-    on_value:
-      - lambda: |-
-          float sensed_pct = x;
-          // Accept both 0..1 (media_player volume_level) and 0..100 sensor shapes.
-          if (sensed_pct >= 0.0f && sensed_pct <= 1.0f) {
-            sensed_pct *= 100.0f;
-          }
-          if (sensed_pct >= 0.0f && sensed_pct <= 100.0f) {
-            id(remote_last_volume_sensor_ms) = millis();
-              const uint32_t now = millis();
-              const uint32_t since_local_step_ms = now - id(remote_last_volume_step_ms);
-              if (since_local_step_ms >= (uint32_t) ${remote_volume_reanchor_idle_ms}) {
-                id(remote_volume_level_shadow) = sensed_pct / 100.0f;
-              }
-          }
 
 binary_sensor:
   - platform: status
@@ -997,9 +919,7 @@ script:
             - if:
                 condition:
                   lambda: |-
-                    const bool has_cached_route = !id(remote_route_hosts_last_valid).empty() || !id(remote_route_host_last_valid).empty();
-                    return ${remote_direct_transport_enabled} ||
-                           (${remote_control_center_offline_direct_fallback} && !id(remote_ha_api).is_connected() && has_cached_route);
+                    return ${remote_direct_transport_enabled};
                 then:
                   - if:
                       condition:
@@ -1034,9 +954,7 @@ script:
       - if:
           condition:
             lambda: |-
-              const bool has_cached_route = !id(remote_route_hosts_last_valid).empty() || !id(remote_route_host_last_valid).empty();
-              return ${remote_direct_transport_enabled} ||
-                     (${remote_control_center_offline_direct_fallback} && !id(remote_ha_api).is_connected() && has_cached_route);
+              return ${remote_direct_transport_enabled};
           then:
             - script.execute: remote_mute_guarded
 
@@ -1158,433 +1076,86 @@ script:
     parameters:
       steps: int
     then:
-      - script.execute: remote_note_input
-      - lambda: |-
-          id(remote_volume_action_allowed) = false;
-          const bool has_cached_route = !id(remote_route_hosts_last_valid).empty() || !id(remote_route_host_last_valid).empty();
-          const bool allow_direct = ${remote_direct_transport_enabled} ||
-                                    (${remote_control_center_offline_direct_fallback} && !id(remote_ha_api).is_connected() && has_cached_route);
-          if (!allow_direct) {
-            return;
-          }
-          const uint32_t now = millis();
-          if ((now - id(remote_last_volume_step_ms)) < (uint32_t) ${volume_step_cooldown_ms}) {
-            return;
-          }
-
-          auto to_lower = [](std::string value) {
-            for (auto &c : value) c = (char) ::tolower(c);
-            return value;
-          };
-          auto is_unresolved = [&](const std::string &value) {
-            const std::string low = to_lower(value);
-            return (low.empty() || low == "unknown" || low == "unavailable" || low == "none" || low == "null");
-          };
-
-          std::string target = "";
-          if (${remote_force_target_enabled}) {
-            target = std::string("${remote_forced_target}");
-          } else {
-            target = id(remote_active_target).has_state() ? id(remote_active_target).state.c_str() : "";
-            if (is_unresolved(target) && id(remote_esp_control_target).has_state()) {
-              target = id(remote_esp_control_target).state.c_str();
-            }
-            if (is_unresolved(target) && id(remote_fallback_target).has_state()) {
-              target = id(remote_fallback_target).state.c_str();
-            }
-            if (is_unresolved(target)) {
-              target = std::string("${remote_forced_target}");
-            }
-          }
-
-          if (is_unresolved(target)) {
-            if ((now - id(remote_last_unresolved_log_ms)) >= (uint32_t) ${remote_unresolved_log_interval_ms}) {
-              id(remote_last_unresolved_log_ms) = now;
-              ESP_LOGW("remote", "volume_up blocked: unresolved target primary='%s' esp='%s' fallback='%s' forced='%s'", id(remote_active_target).state.c_str(), id(remote_esp_control_target).state.c_str(), id(remote_fallback_target).state.c_str(), "${remote_forced_target}");
-            }
-            return;
-          }
-
-          float current_pct = id(remote_volume_level_shadow) * 100.0f;
-          if (current_pct < 0.0f || current_pct > 100.0f) {
-            current_pct = 50.0f;
-          }
-
-          if (id(remote_active_volume_pct).has_state()) {
-            float sensor_pct = id(remote_active_volume_pct).state;
-            if (sensor_pct >= 0.0f && sensor_pct <= 1.0f) {
-              sensor_pct *= 100.0f;
-            }
-            const uint32_t sensor_age_ms = now - id(remote_last_volume_sensor_ms);
-            const uint32_t since_local_step_ms = now - id(remote_last_volume_step_ms);
-            const uint32_t interaction_age_ms = now - id(remote_last_encoder_interaction_ms);
-            const uint32_t local_step_age_ms = now - id(remote_last_volume_step_ms);
-            if (sensor_pct >= 0.0f && sensor_pct <= 100.0f) {
-              // First detent after idle should anchor to live volume (pot/other surface may have moved it).
-              // Use current HA state even when not sub-second fresh to avoid stale-shadow jumps.
-              if (since_local_step_ms >= (uint32_t) ${remote_volume_reanchor_idle_ms} && sensor_age_ms <= 15000) {
-                current_pct = sensor_pct;
-                id(remote_volume_level_shadow) = sensor_pct / 100.0f;
-              }
-              // During active knob motion, only allow small drift correction from HA sensor
-              // to avoid abrupt rebasing/jumps from lagged state echoes.
-              else if (sensor_age_ms <= 1000 && (interaction_age_ms <= 2000 || local_step_age_ms <= 4000)) {
-                if (fabsf(sensor_pct - current_pct) <= 8.0f) {
-                  current_pct = sensor_pct;
-                  id(remote_volume_level_shadow) = sensor_pct / 100.0f;
-                }
-              } else if (sensor_age_ms <= 1000) {
-                // In idle windows, permit bounded re-anchor only.
-                if (fabsf(sensor_pct - current_pct) <= 15.0f) {
-                  current_pct = sensor_pct;
-                  id(remote_volume_level_shadow) = sensor_pct / 100.0f;
-                }
-              }
-            }
-          }
-
-          int step_count = steps;
-          if (step_count < 1) step_count = 1;
-          const int max_step_count = (int) ${remote_encoder_max_detents_per_emit};
-          if (step_count > max_step_count) step_count = max_step_count;
-
-          const bool accel_enabled = id(remote_volume_acceleration_enabled).has_state() && id(remote_volume_acceleration_enabled).state;
-          float step_pct = (float) ${remote_volume_step_slow_pct};
-          const uint32_t turn_interval_ms = id(remote_last_encoder_turn_interval_ms);
-          if (accel_enabled && turn_interval_ms <= (uint32_t) ${remote_volume_step_fast_window_ms}) {
-            step_pct = (float) ${remote_volume_step_fast_pct};
-          }
-
-          float next_pct = current_pct + ((float) step_count * step_pct);
-          if (next_pct > 100.0f) next_pct = 100.0f;
-          if (next_pct < 0.0f) next_pct = 0.0f;
-
-          id(remote_resolved_target) = target;
-          id(remote_volume_level_shadow_before_send) = id(remote_volume_level_shadow);
-          id(remote_volume_level_shadow) = next_pct / 100.0f;
-          std::string route_host = id(remote_control_host).has_state() ? id(remote_control_host).state.c_str() : "";
-          if (is_unresolved(route_host)) route_host = id(remote_control_host_prefixed).has_state() ? id(remote_control_host_prefixed).state.c_str() : "";
-          if (is_unresolved(route_host)) route_host = id(remote_route_host_last_valid);
-
-          std::string route_hosts = id(remote_control_hosts).has_state() ? id(remote_control_hosts).state.c_str() : "";
-          if (is_unresolved(route_hosts)) route_hosts = id(remote_control_hosts_prefixed).has_state() ? id(remote_control_hosts_prefixed).state.c_str() : "";
-          if (is_unresolved(route_hosts)) route_hosts = id(remote_route_hosts_last_valid);
-
-          std::string route_port = id(remote_control_port).has_state() ? id(remote_control_port).state.c_str() : "";
-          if (is_unresolved(route_port)) route_port = id(remote_control_port_prefixed).has_state() ? id(remote_control_port_prefixed).state.c_str() : "";
-          if (is_unresolved(route_port)) route_port = id(remote_route_port_last_valid);
-
-          ESP_LOGD("remote", "volume_up request target='%s' current_pct=%.1f next_pct=%.1f step_pct=%.1f accel=%d turn_ms=%lu route_host='%s' route_hosts='%s' route_port='%s'", id(remote_resolved_target).c_str(), current_pct, next_pct, step_pct, accel_enabled ? 1 : 0, (unsigned long) turn_interval_ms, route_host.c_str(), route_hosts.c_str(), route_port.c_str());
-          id(remote_last_volume_step_ms) = now;
-          id(remote_volume_action_allowed) = true;
-      - lambda: |-
-          if (!id(remote_volume_action_allowed)) return;
-          auto to_lower = [](std::string value) {
-            for (auto &c : value) c = (char) ::tolower(c);
-            return value;
-          };
-          auto is_unresolved = [&](const std::string &value) {
-            const std::string low = to_lower(value);
-            return (low.empty() || low == "unknown" || low == "unavailable" || low == "none" || low == "null");
-          };
-
-          std::string route_hosts = id(remote_control_hosts).has_state() ? id(remote_control_hosts).state.c_str() : "";
-          if (is_unresolved(route_hosts)) route_hosts = id(remote_control_hosts_prefixed).has_state() ? id(remote_control_hosts_prefixed).state.c_str() : "";
-          if (is_unresolved(route_hosts)) route_hosts = id(remote_route_hosts_last_valid);
-
-          std::string route_host = id(remote_control_host).has_state() ? id(remote_control_host).state.c_str() : "";
-          if (is_unresolved(route_host)) route_host = id(remote_control_host_prefixed).has_state() ? id(remote_control_host_prefixed).state.c_str() : "";
-          if (is_unresolved(route_host)) route_host = id(remote_route_host_last_valid);
-
-          if (is_unresolved(route_hosts) && !is_unresolved(route_host)) {
-            route_hosts = route_host;
-          }
-
-          std::string route_port_raw = id(remote_control_port).has_state() ? id(remote_control_port).state.c_str() : "";
-          if (is_unresolved(route_port_raw)) route_port_raw = id(remote_control_port_prefixed).has_state() ? id(remote_control_port_prefixed).state.c_str() : "";
-          if (is_unresolved(route_port_raw)) route_port_raw = id(remote_route_port_last_valid);
-
-          int route_port = ${remote_direct_control_default_port};
-          if (!is_unresolved(route_port_raw)) {
-            char *end = nullptr;
-            long parsed = strtol(route_port_raw.c_str(), &end, 10);
-            if (end != route_port_raw.c_str() && parsed > 0 && parsed < 65535) {
-              route_port = (int) parsed;
-            }
-          }
-
-          if (is_unresolved(route_hosts)) {
-            ESP_LOGW("remote", "volume_up direct send blocked: no route hosts (target='%s')", id(remote_resolved_target).c_str());
-            id(remote_volume_level_shadow) = id(remote_volume_level_shadow_before_send);
-            return;
-          }
-
-          int target_volume = (int) (id(remote_volume_level_shadow) * 100.0f + 0.5f);
-          if (target_volume < 0) target_volume = 0;
-          if (target_volume > 100) target_volume = 100;
-
-          const bool queued = esphome::arylic_tcp::send_volume_multi(route_hosts, (uint16_t) route_port, target_volume);
-          if (!queued) {
-            id(remote_volume_level_shadow) = id(remote_volume_level_shadow_before_send);
-          }
-          ESP_LOGD("remote", "volume_up queue hosts='%s' port=%d target='%s' vol=%d queued=%d", route_hosts.c_str(), route_port, id(remote_resolved_target).c_str(), target_volume, queued ? 1 : 0);
+      - script.execute:
+          id: remote_volume_adjust_guarded
+          delta: !lambda 'return steps;'
 
   - id: remote_volume_down_guarded
     mode: queued
     parameters:
       steps: int
     then:
+      - script.execute:
+          id: remote_volume_adjust_guarded
+          delta: !lambda 'return -steps;'
+
+  - id: remote_volume_adjust_guarded
+    mode: queued
+    parameters:
+      delta: int
+    then:
       - script.execute: remote_note_input
       - lambda: |-
-          id(remote_volume_action_allowed) = false;
-          const bool has_cached_route = !id(remote_route_hosts_last_valid).empty() || !id(remote_route_host_last_valid).empty();
-          const bool allow_direct = ${remote_direct_transport_enabled} ||
-                                    (${remote_control_center_offline_direct_fallback} && !id(remote_ha_api).is_connected() && has_cached_route);
-          if (!allow_direct) {
-            return;
-          }
           const uint32_t now = millis();
-          if ((now - id(remote_last_volume_step_ms)) < (uint32_t) ${volume_step_cooldown_ms}) {
+          esphome::remote_control::Route route;
+          if (!${remote_direct_transport_enabled} ||
+              !id(remote_ha_api).is_connected_with_state_subscription() ||
+              !id(remote_route_valid) || !esphome::remote_control::parse_route(id(remote_live_packet), route) ||
+              !id(remote_active_target).has_state() ||
+              id(remote_active_target).state != route.target || !std::isfinite(route.volume)) {
+            ESP_LOGW("remote", "volume blocked: no current target-bound route or volume");
             return;
           }
+          if (now - id(remote_last_volume_step_ms) < (uint32_t) ${volume_step_cooldown_ms}) return;
 
-          auto to_lower = [](std::string value) {
-            for (auto &c : value) c = (char) ::tolower(c);
-            return value;
-          };
-          auto is_unresolved = [&](const std::string &value) {
-            const std::string low = to_lower(value);
-            return (low.empty() || low == "unknown" || low == "unavailable" || low == "none" || low == "null");
-          };
-
-          std::string target = "";
-          if (${remote_force_target_enabled}) {
-            target = std::string("${remote_forced_target}");
-          } else {
-            target = id(remote_active_target).has_state() ? id(remote_active_target).state.c_str() : "";
-            if (is_unresolved(target) && id(remote_esp_control_target).has_state()) {
-              target = id(remote_esp_control_target).state.c_str();
-            }
-            if (is_unresolved(target) && id(remote_fallback_target).has_state()) {
-              target = id(remote_fallback_target).state.c_str();
-            }
-            if (is_unresolved(target)) {
-              target = std::string("${remote_forced_target}");
-            }
+          float current = id(remote_volume_level_shadow);
+          if (now - id(remote_last_volume_step_ms) >= (uint32_t) ${remote_volume_reanchor_idle_ms} &&
+              (int32_t) (id(remote_last_volume_sensor_ms) - id(remote_last_volume_step_ms)) > 0) {
+            current = route.volume;
           }
-
-          if (is_unresolved(target)) {
-            if ((now - id(remote_last_unresolved_log_ms)) >= (uint32_t) ${remote_unresolved_log_interval_ms}) {
-              id(remote_last_unresolved_log_ms) = now;
-              ESP_LOGW("remote", "volume_down blocked: unresolved target primary='%s' esp='%s' fallback='%s' forced='%s'", id(remote_active_target).state.c_str(), id(remote_esp_control_target).state.c_str(), id(remote_fallback_target).state.c_str(), "${remote_forced_target}");
-            }
+          int steps = abs(delta);
+          if (steps < 1) return;
+          if (steps > (int) ${remote_encoder_max_detents_per_emit}) steps = (int) ${remote_encoder_max_detents_per_emit};
+          const bool accelerate = id(remote_volume_acceleration_enabled).has_state() &&
+              id(remote_volume_acceleration_enabled).state &&
+              id(remote_last_encoder_turn_interval_ms) <= (uint32_t) ${remote_volume_step_fast_window_ms};
+          const float step = accelerate ? (float) ${remote_volume_step_fast_pct} : (float) ${remote_volume_step_slow_pct};
+          float next = current + (delta > 0 ? 1.0f : -1.0f) * steps * step / 100.0f;
+          if (next < 0.0f) next = 0.0f;
+          if (next > 1.0f) next = 1.0f;
+          const int volume = (int) (next * 100.0f + 0.5f);
+          if (!esphome::arylic_tcp::send_volume_multi(route.hosts, route.port, volume)) {
+            ESP_LOGW("remote", "volume command was not fully queued");
             return;
           }
-
-          float current_pct = id(remote_volume_level_shadow) * 100.0f;
-          if (current_pct < 0.0f || current_pct > 100.0f) {
-            current_pct = 50.0f;
-          }
-
-          if (id(remote_active_volume_pct).has_state()) {
-            float sensor_pct = id(remote_active_volume_pct).state;
-            if (sensor_pct >= 0.0f && sensor_pct <= 1.0f) {
-              sensor_pct *= 100.0f;
-            }
-            const uint32_t sensor_age_ms = now - id(remote_last_volume_sensor_ms);
-            const uint32_t since_local_step_ms = now - id(remote_last_volume_step_ms);
-            const uint32_t interaction_age_ms = now - id(remote_last_encoder_interaction_ms);
-            const uint32_t local_step_age_ms = now - id(remote_last_volume_step_ms);
-            if (sensor_pct >= 0.0f && sensor_pct <= 100.0f) {
-              // First detent after idle should anchor to live volume (pot/other surface may have moved it).
-              // Use current HA state even when not sub-second fresh to avoid stale-shadow jumps.
-              if (since_local_step_ms >= (uint32_t) ${remote_volume_reanchor_idle_ms} && sensor_age_ms <= 15000) {
-                current_pct = sensor_pct;
-                id(remote_volume_level_shadow) = sensor_pct / 100.0f;
-              }
-              else if (sensor_age_ms <= 1000 && (interaction_age_ms <= 2000 || local_step_age_ms <= 4000)) {
-                if (fabsf(sensor_pct - current_pct) <= 8.0f) {
-                  current_pct = sensor_pct;
-                  id(remote_volume_level_shadow) = sensor_pct / 100.0f;
-                }
-              } else if (sensor_age_ms <= 1000) {
-                if (fabsf(sensor_pct - current_pct) <= 15.0f) {
-                  current_pct = sensor_pct;
-                  id(remote_volume_level_shadow) = sensor_pct / 100.0f;
-                }
-              }
-            }
-          }
-
-          int step_count = steps;
-          if (step_count < 1) step_count = 1;
-          const int max_step_count = (int) ${remote_encoder_max_detents_per_emit};
-          if (step_count > max_step_count) step_count = max_step_count;
-
-          const bool accel_enabled = id(remote_volume_acceleration_enabled).has_state() && id(remote_volume_acceleration_enabled).state;
-          float step_pct = (float) ${remote_volume_step_slow_pct};
-          const uint32_t turn_interval_ms = id(remote_last_encoder_turn_interval_ms);
-          if (accel_enabled && turn_interval_ms <= (uint32_t) ${remote_volume_step_fast_window_ms}) {
-            step_pct = (float) ${remote_volume_step_fast_pct};
-          }
-
-          float next_pct = current_pct - ((float) step_count * step_pct);
-          if (next_pct > 100.0f) next_pct = 100.0f;
-          if (next_pct < 0.0f) next_pct = 0.0f;
-
-          id(remote_resolved_target) = target;
-          id(remote_volume_level_shadow_before_send) = id(remote_volume_level_shadow);
-          id(remote_volume_level_shadow) = next_pct / 100.0f;
-          std::string route_host = id(remote_control_host).has_state() ? id(remote_control_host).state.c_str() : "";
-          if (is_unresolved(route_host)) route_host = id(remote_control_host_prefixed).has_state() ? id(remote_control_host_prefixed).state.c_str() : "";
-          if (is_unresolved(route_host)) route_host = id(remote_route_host_last_valid);
-
-          std::string route_hosts = id(remote_control_hosts).has_state() ? id(remote_control_hosts).state.c_str() : "";
-          if (is_unresolved(route_hosts)) route_hosts = id(remote_control_hosts_prefixed).has_state() ? id(remote_control_hosts_prefixed).state.c_str() : "";
-          if (is_unresolved(route_hosts)) route_hosts = id(remote_route_hosts_last_valid);
-
-          std::string route_port = id(remote_control_port).has_state() ? id(remote_control_port).state.c_str() : "";
-          if (is_unresolved(route_port)) route_port = id(remote_control_port_prefixed).has_state() ? id(remote_control_port_prefixed).state.c_str() : "";
-          if (is_unresolved(route_port)) route_port = id(remote_route_port_last_valid);
-
-          ESP_LOGD("remote", "volume_down request target='%s' current_pct=%.1f next_pct=%.1f step_pct=%.1f accel=%d turn_ms=%lu route_host='%s' route_hosts='%s' route_port='%s'", id(remote_resolved_target).c_str(), current_pct, next_pct, step_pct, accel_enabled ? 1 : 0, (unsigned long) turn_interval_ms, route_host.c_str(), route_hosts.c_str(), route_port.c_str());
+          id(remote_volume_level_shadow) = next;
           id(remote_last_volume_step_ms) = now;
-          id(remote_volume_action_allowed) = true;
-      - lambda: |-
-          if (!id(remote_volume_action_allowed)) return;
-          auto to_lower = [](std::string value) {
-            for (auto &c : value) c = (char) ::tolower(c);
-            return value;
-          };
-          auto is_unresolved = [&](const std::string &value) {
-            const std::string low = to_lower(value);
-            return (low.empty() || low == "unknown" || low == "unavailable" || low == "none" || low == "null");
-          };
-
-          std::string route_hosts = id(remote_control_hosts).has_state() ? id(remote_control_hosts).state.c_str() : "";
-          if (is_unresolved(route_hosts)) route_hosts = id(remote_control_hosts_prefixed).has_state() ? id(remote_control_hosts_prefixed).state.c_str() : "";
-          if (is_unresolved(route_hosts)) route_hosts = id(remote_route_hosts_last_valid);
-
-          std::string route_host = id(remote_control_host).has_state() ? id(remote_control_host).state.c_str() : "";
-          if (is_unresolved(route_host)) route_host = id(remote_control_host_prefixed).has_state() ? id(remote_control_host_prefixed).state.c_str() : "";
-          if (is_unresolved(route_host)) route_host = id(remote_route_host_last_valid);
-
-          if (is_unresolved(route_hosts) && !is_unresolved(route_host)) {
-            route_hosts = route_host;
-          }
-
-          std::string route_port_raw = id(remote_control_port).has_state() ? id(remote_control_port).state.c_str() : "";
-          if (is_unresolved(route_port_raw)) route_port_raw = id(remote_control_port_prefixed).has_state() ? id(remote_control_port_prefixed).state.c_str() : "";
-          if (is_unresolved(route_port_raw)) route_port_raw = id(remote_route_port_last_valid);
-
-          int route_port = ${remote_direct_control_default_port};
-          if (!is_unresolved(route_port_raw)) {
-            char *end = nullptr;
-            long parsed = strtol(route_port_raw.c_str(), &end, 10);
-            if (end != route_port_raw.c_str() && parsed > 0 && parsed < 65535) {
-              route_port = (int) parsed;
-            }
-          }
-
-          if (is_unresolved(route_hosts)) {
-            ESP_LOGW("remote", "volume_down direct send blocked: no route hosts (target='%s')", id(remote_resolved_target).c_str());
-            id(remote_volume_level_shadow) = id(remote_volume_level_shadow_before_send);
-            return;
-          }
-
-          int target_volume = (int) (id(remote_volume_level_shadow) * 100.0f + 0.5f);
-          if (target_volume < 0) target_volume = 0;
-          if (target_volume > 100) target_volume = 100;
-
-          const bool queued = esphome::arylic_tcp::send_volume_multi(route_hosts, (uint16_t) route_port, target_volume);
-          if (!queued) {
-            id(remote_volume_level_shadow) = id(remote_volume_level_shadow_before_send);
-          }
-          ESP_LOGD("remote", "volume_down queue hosts='%s' port=%d target='%s' vol=%d queued=%d", route_hosts.c_str(), route_port, id(remote_resolved_target).c_str(), target_volume, queued ? 1 : 0);
+          id(remote_resolved_target) = route.target;
 
   - id: remote_mute_guarded
     mode: restart
     then:
       - script.execute: remote_note_input
       - lambda: |-
-          const bool has_cached_route = !id(remote_route_hosts_last_valid).empty() || !id(remote_route_host_last_valid).empty();
-          const bool allow_direct = ${remote_direct_transport_enabled} ||
-                                    (${remote_control_center_offline_direct_fallback} && !id(remote_ha_api).is_connected() && has_cached_route);
-          if (!allow_direct) {
-            return;
-          }
           const uint32_t now = millis();
-          if ((now - id(remote_last_mute_ms)) < (uint32_t) ${mute_cooldown_ms}) {
+          esphome::remote_control::Route route;
+          if (!${remote_direct_transport_enabled} ||
+              !id(remote_ha_api).is_connected_with_state_subscription() ||
+              !id(remote_route_valid) || !esphome::remote_control::parse_route(id(remote_live_packet), route) ||
+              !id(remote_active_target).has_state() ||
+              id(remote_active_target).state != route.target || route.mute < 0) {
+            ESP_LOGW("remote", "mute blocked: no current target-bound route or mute state");
             return;
           }
-
-          auto to_lower = [](std::string value) {
-            for (auto &c : value) c = (char) ::tolower(c);
-            return value;
-          };
-          auto is_unresolved = [&](const std::string &value) {
-            const std::string low = to_lower(value);
-            return (low.empty() || low == "unknown" || low == "unavailable" || low == "none" || low == "null");
-          };
-
-          std::string target = "";
-          if (${remote_force_target_enabled}) {
-            target = std::string("${remote_forced_target}");
-          } else {
-            target = id(remote_active_target).has_state() ? id(remote_active_target).state.c_str() : "";
-            if (is_unresolved(target) && id(remote_esp_control_target).has_state()) {
-              target = id(remote_esp_control_target).state.c_str();
-            }
-            if (is_unresolved(target) && id(remote_fallback_target).has_state()) {
-              target = id(remote_fallback_target).state.c_str();
-            }
-            if (is_unresolved(target)) {
-              target = std::string("${remote_forced_target}");
-            }
-          }
-
-          if (is_unresolved(target)) {
-            if ((now - id(remote_last_unresolved_log_ms)) >= (uint32_t) ${remote_unresolved_log_interval_ms}) {
-              id(remote_last_unresolved_log_ms) = now;
-              ESP_LOGW("remote", "mute blocked: unresolved target primary='%s' esp='%s' fallback='%s' forced='%s'", id(remote_active_target).state.c_str(), id(remote_esp_control_target).state.c_str(), id(remote_fallback_target).state.c_str(), "${remote_forced_target}");
-            }
+          if (now - id(remote_last_mute_ms) < (uint32_t) ${mute_cooldown_ms}) return;
+          const bool requested = !id(remote_mute_state);
+          if (!esphome::arylic_tcp::send_mute_multi(route.hosts, route.port, requested)) {
+            ESP_LOGW("remote", "mute command was not fully queued");
             return;
           }
-
-          id(remote_resolved_target) = target;
+          id(remote_mute_state) = requested;
           id(remote_last_mute_ms) = now;
-          const bool requested_mute = !id(remote_mute_state);
-
-          std::string route_hosts = id(remote_control_hosts).has_state() ? id(remote_control_hosts).state.c_str() : "";
-          if (is_unresolved(route_hosts)) route_hosts = id(remote_control_hosts_prefixed).has_state() ? id(remote_control_hosts_prefixed).state.c_str() : "";
-          if (is_unresolved(route_hosts)) route_hosts = id(remote_route_hosts_last_valid);
-
-          std::string route_host = id(remote_control_host).has_state() ? id(remote_control_host).state.c_str() : "";
-          if (is_unresolved(route_host)) route_host = id(remote_control_host_prefixed).has_state() ? id(remote_control_host_prefixed).state.c_str() : "";
-          if (is_unresolved(route_host)) route_host = id(remote_route_host_last_valid);
-          if (is_unresolved(route_hosts) && !is_unresolved(route_host)) route_hosts = route_host;
-
-          std::string route_port_raw = id(remote_control_port).has_state() ? id(remote_control_port).state.c_str() : "";
-          if (is_unresolved(route_port_raw)) route_port_raw = id(remote_control_port_prefixed).has_state() ? id(remote_control_port_prefixed).state.c_str() : "";
-          if (is_unresolved(route_port_raw)) route_port_raw = id(remote_route_port_last_valid);
-
-          int route_port = ${remote_direct_control_default_port};
-          if (!is_unresolved(route_port_raw)) {
-            char *end = nullptr;
-            long parsed = strtol(route_port_raw.c_str(), &end, 10);
-            if (end != route_port_raw.c_str() && parsed > 0 && parsed < 65535) {
-              route_port = (int) parsed;
-            }
-          }
-
-          if (is_unresolved(route_hosts)) {
-            ESP_LOGW("remote", "mute direct send blocked: no route hosts (target='%s')", id(remote_resolved_target).c_str());
-            return;
-          }
-
-          const bool queued = esphome::arylic_tcp::send_mute_multi(route_hosts, (uint16_t) route_port, requested_mute);
-          if (queued) id(remote_mute_state) = requested_mute;
-          ESP_LOGI("remote", "mute queue hosts='%s' port=%d target='%s' mute=%d queued=%d", route_hosts.c_str(), route_port, id(remote_resolved_target).c_str(), requested_mute ? 1 : 0, queued ? 1 : 0);
+          id(remote_resolved_target) = route.target;
 
   - id: remote_next_track_guarded
     mode: restart
@@ -1592,10 +1163,7 @@ script:
       - script.execute: remote_note_input
       - lambda: |-
           id(remote_next_action_allowed) = false;
-          const bool has_cached_route = !id(remote_route_hosts_last_valid).empty() || !id(remote_route_host_last_valid).empty();
-          const bool allow_direct = ${remote_direct_transport_enabled} ||
-                                    (${remote_control_center_offline_direct_fallback} && !id(remote_ha_api).is_connected() && has_cached_route);
-          if (!allow_direct) {
+          if (!${remote_direct_transport_enabled}) {
             return;
           }
           const uint32_t now = millis();

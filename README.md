@@ -1,5 +1,5 @@
 <!-- Description: End-user overview for the Spectra L/S Home Assistant + ESPHome system. -->
-<!-- Version: 2026.12.11.5 -->
+<!-- Version: 2026.12.11.6 -->
 <!-- Last updated: 2026-12-11 -->
 
 # Spectra L/S
@@ -135,6 +135,8 @@ This section reflects an evidence-first compatibility audit against current upst
 - A new standalone ESPHome node (`spectra-ls-remote`) is being introduced as a **movable coffee-table control box**.
 - Turn for volume, short-press for mute, long-press for lighting adjustment, and use the dedicated button for next track.
 - The battery-aware remote uses Wi-Fi and direct TCP; sleep and control reliability corrections are still in progress.
+- The pending routing update requires Home Assistant for volume and mute, so it
+  will not send potentially stale cached commands while disconnected.
 - See [remote progress](docs/program/SPECTRA-LS-REMOTE-SCOPE-PROGRESS.md) and the [HA builder workflow](docs/wiki/Operations-Runbooks.md#ha-esphome-builder).
 
 ## Documentation

@@ -1,5 +1,5 @@
 # Description: Exercise remote sleep and guarded actions from the ESPHome YAML.
-# Version: 2026.12.11.4
+# Version: 2026.12.11.5
 # Last updated: 2026-12-11
 
 from pathlib import Path
@@ -113,14 +113,12 @@ class RemoteRegressionTests(unittest.TestCase):
         next_guard = next_steps[1]["lambda"]
         next_condition = next_steps[2]["if"]["condition"]["lambda"]
         mute = scripts["remote_mute_guarded"]["then"][1]["lambda"]
-        volume_functions = []
-        for direction in ("up", "down"):
-            steps = scripts[f"remote_volume_{direction}_guarded"]["then"]
-            volume_functions.append(
-                f"void volume_{direction}(int steps) {{"
-                f"auto prepare = [&]() {{ {expand(steps[1]['lambda'])} }}; prepare();"
-                f"auto send = [&]() {{ {expand(steps[2]['lambda'])} }}; send(); }}"
-            )
+        volume = scripts["remote_volume_adjust_guarded"]["then"][1]["lambda"]
+        packet = next(
+            item for item in config["text_sensor"]
+            if item.get("id") == "remote_control_packet"
+        )["on_value"][0]["lambda"]
+        disconnect = config["api"]["on_client_disconnected"][0]["lambda"]
 
         source = """
 #include <string>
@@ -130,6 +128,7 @@ class RemoteRegressionTests(unittest.TestCase):
 #include <cctype>
 #include <cassert>
 #include <vector>
+#include "remote_control_route.h"
 using std::isnan;
 #define ESP_LOGW(...) ((void)0)
 #define ESP_LOGI(...) ((void)0)
@@ -149,20 +148,26 @@ uint32_t millis() { return clock_ms; }
 struct Text { std::string state; bool has_state() { return !state.empty(); } };
 struct Numeric { float state = 0; bool has_state() { return false; } };
 struct Switch { bool state = false; bool has_state() { return true; } };
-struct Api { bool is_connected() { return true; } };
+struct Api {
+  bool connected = true;
+  bool is_connected() { return connected; }
+  bool is_connected_with_state_subscription() { return connected; }
+};
 Text remote_active_target{"media_player.test"}, remote_fallback_target{""};
-Text remote_esp_control_target{""}, remote_active_source{"Optical In"};
-Text remote_control_hosts{"192.0.2.1"}, remote_control_hosts_prefixed{""};
-Text remote_control_host{""}, remote_control_host_prefixed{""};
-Text remote_control_port{""}, remote_control_port_prefixed{""};
-Numeric remote_battery_voltage_raw, remote_active_volume_pct;
+Text remote_active_source{"Optical In"};
+Numeric remote_battery_voltage_raw;
 Switch remote_volume_acceleration_enabled;
 Switch remote_encoder_press_button, remote_next_track_button, remote_encoder_wake_held;
 Api remote_ha_api;
 int sends = 0;
 bool queue_succeeds = true;
+std::string sent_hosts;
+uint16_t sent_port = 0;
+int sent_volume = -1;
 namespace esphome { namespace arylic_tcp {
-bool send_volume_multi(const std::string &, uint16_t, int) { ++sends; return queue_succeeds; }
+bool send_volume_multi(const std::string &hosts, uint16_t port, int volume) {
+  ++sends; sent_hosts = hosts; sent_port = port; sent_volume = volume; return queue_succeeds;
+}
 bool send_mute_multi(const std::string &, uint16_t, bool) { ++sends; return queue_succeeds; }
 } }
 """ + globals_code + "\n"
@@ -171,8 +176,10 @@ bool send_mute_multi(const std::string &, uint16_t, bool) { ++sends; return queu
         source += f"bool configure_wake_pins() {{ {expand(wake_pins)} }}\n"
         source += f"void next_guard() {{ {expand(next_guard)} }}\n"
         source += f"bool next_allowed() {{ {expand(next_condition)} }}\n"
+        source += f"void receive(const std::string &x) {{ {expand(packet)} }}\n"
+        source += f"void disconnect() {{ {expand(disconnect)} }}\n"
         source += f"void mute() {{ {expand(mute)} }}\n"
-        source += "\n".join(volume_functions)
+        source += f"void volume(int delta) {{ {expand(volume)} }}\n"
         source += """
 int main() {
   for (int i = 1; i <= 4; ++i) {
@@ -211,18 +218,25 @@ int main() {
   next_guard();
   assert(next_allowed());
   assert(remote_resolved_target == "media_player.test");
+  esphome::remote_control::Route parsed;
+  assert(esphome::remote_control::parse_route("media_player.test|192.0.2.1, 192.0.2.2|8899|0.4|False", parsed));
+  assert(!esphome::remote_control::parse_route("media_player.test|192.0.2.1,unknown|8899|0.4|False", parsed));
+  assert(!esphome::remote_control::parse_route("media_player.test|192.0.2.1|8899garbage|0.4|False", parsed));
+  assert(!esphome::remote_control::parse_route("media_player.test|192.0.2.1|8899|nan|False", parsed));
+  assert(!esphome::remote_control::parse_route("media_player.test|192.0.2.1|8899|0.4|False|extra", parsed));
   clock_ms = 500000;
+  receive("media_player.test|192.0.2.1|8899|0.4|False");
   remote_last_volume_step_ms = clock_ms;
-  volume_up(1); volume_down(1);
+  volume(1); volume(-1);
   assert(sends == 0);
   clock_ms += 100;
-  volume_up(1);
-  assert(sends == 1);
+  volume(1);
+  assert(sends == 1 && sent_hosts == "192.0.2.1" && sent_port == 8899 && sent_volume == 42);
   clock_ms += 100;
   remote_last_encoder_turn_interval_ms = 50;
   const float shadow_before_failure = remote_volume_level_shadow;
   queue_succeeds = false;
-  volume_up(1);
+  volume(1);
   assert(remote_volume_level_shadow == shadow_before_failure);
   clock_ms += 300;
   mute();
@@ -232,18 +246,44 @@ int main() {
   mute();
   assert(remote_mute_state);
   clock_ms += 300;
-  remote_control_hosts.state = "";
-  const float shadow_before_missing_route = remote_volume_level_shadow;
-  const int sends_before_missing_route = sends;
-  volume_down(1);
-  assert(remote_volume_level_shadow == shadow_before_missing_route);
-  assert(sends == sends_before_missing_route);
+  remote_active_target.state = "media_player.other";
+  const int sends_before_block = sends;
+  volume(-1); mute();
+  assert(sends == sends_before_block);
+  receive("media_player.other|192.0.2.2|9000|0.8|True");
+  volume(-1);
+  assert(sent_hosts == "192.0.2.2" && sent_port == 9000 && sent_volume == 78);
+  assert(remote_mute_state);
+  receive("media_player.other|192.0.2.2|9000|unknown|unknown");
+  const int sends_before_unknown = sends;
+  volume(1); mute();
+  assert(sends == sends_before_unknown);
+  receive("media_player.other|192.0.2.2|9000|0.1|False");
+  assert(std::fabs(remote_volume_level_shadow - 0.1f) < 0.0001f);
+  assert(!remote_mute_state);
+  receive("unavailable");
+  assert(!remote_route_valid);
+  receive("media_player.other|192.0.2.2|9000|0.4|False");
+  remote_ha_api.connected = false;
+  disconnect();
+  assert(!remote_route_valid);
+  const int sends_before_disconnect = sends;
+  volume(1); mute();
+  assert(sends == sends_before_disconnect);
+  remote_ha_api.connected = true;
+  volume(1);
+  assert(sends == sends_before_disconnect);
+  receive("media_player.other|192.0.2.2|9000|0.4|False");
+  clock_ms += 100;
+  volume(1);
+  assert(sends == sends_before_disconnect + 1);
 }
 """
         with tempfile.TemporaryDirectory(prefix="spectra-remote-test-") as directory:
             executable = Path(directory) / "remote-test"
             subprocess.run(
-                ["g++", "-std=c++17", "-x", "c++", "-", "-o", str(executable)],
+                ["g++", "-std=c++17", "-I", str(ROOT / "esphome"),
+                 "-x", "c++", "-", "-o", str(executable)],
                 input=source,
                 text=True,
                 check=True,

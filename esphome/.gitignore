@@ -1,5 +1,5 @@
 # Description: ESPHome subtree ignore policy for tracked project files.
-# Version: 2026.12.11.1
+# Version: 2026.12.11.2
 # Last updated: 2026-12-11
 #
 # Repo policy: on main, track active spectra_ls_system, remote, and shared sources only.
@@ -9,6 +9,7 @@
 !spectra_ls_system.yaml
 !spectra_ls_remote.yaml
 !arylic_tcp_remote.h
+!remote_control_route.h
 !secrets.example
 !spectra_ls_system/
 !spectra_ls_system/**

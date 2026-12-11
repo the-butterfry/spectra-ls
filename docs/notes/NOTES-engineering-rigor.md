@@ -1,5 +1,5 @@
 <!-- Description: Engineering rigor baseline for custom-component migration decisions, contract inventory, and explicit tough-spot tracking. -->
-<!-- Version: 2026.12.11.6 -->
+<!-- Version: 2026.12.11.7 -->
 <!-- Last updated: 2026-12-11 -->
 
 # NOTES — Engineering Rigor Baseline
@@ -8,7 +8,18 @@
 
 ### Remote corrective slice inventory (2026-12-11)
 
-- Runtime `esphome/spectra_ls_remote.yaml` consumes `sensor.component_active_target`,
+- Consumer update in progress: `sensor.spectra_ls_remote_control_packet` binds
+  component `sensor.component_active_target`, `sensor.component_control_hosts`,
+  `sensor.component_control_port` and the selected player's volume/mute. Remote
+  direct volume/mute uses that packet and verifies the active target; unavailable
+  values and offline HA block writes. High: the previous offline route could not
+  establish current target or absolute state, so it is suspended, not silently
+  emulated. High: a locally queued TCP command is not player confirmation and a
+  queued command can still be in flight during a target transition. P1 component
+  authority unchanged; P2 automated parity added, live validation pending; P3
+  direct dispatch retained. Runtime implementation in progress; component
+  checked/not applicable, release metadata unchanged.
+- The deployed remote consumes `sensor.component_active_target`,
   but reads route hosts/port from main-system ESP exports and volume from a fixed
   media player. `custom_components/spectra_ls/sensor.py` exports component
   target, hosts, and port separately; `router.py` gates supported route capability.
@@ -24,11 +35,11 @@
   GPIO2 wake; the operator reported turning the encoder during this test.
   GPIO1, GPIO2 and GPIO7 remain configured for wake; encoder press, next-button
   and first-input control behavior remain unverified.
-- Runtime sleep and action-guard source corrections implemented, unit-tested and
-  uploaded; physical wake behavior remains unverified. Component contract deferred until a coherent packet and update
-  cadence are designed/tested. Version review: runtime source advanced, component
-  release unchanged. P1 route authority unchanged; P2 parity open; P3 dispatch
-  guard corrected but target coherence and delivery semantics remain open.
+- Runtime sleep and action-guard corrections were uploaded; encoder wake was
+  observed but button wake remains unverified. The target-bound packet and
+  firmware consumer are tested in source; deployment and live parity are open.
+  Version review: runtime source advanced, component release unchanged. P1 route
+  authority unchanged; P2 live parity open; P3 delivery confirmation remains open.
 
 ### AppleTV corrective slice inventory (2026-12-11)
 

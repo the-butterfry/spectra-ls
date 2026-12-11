@@ -1,5 +1,5 @@
-# Description: Standalone ESPHome config for Spectra LS Remote tabletop control box (encoder + transport buttons + battery telemetry).
-# Version: 2026.12.11.8
+# Description: Standalone ESPHome config for Spectra LS Remote tabletop control box (encoder and battery telemetry).
+# Version: 2026.12.11.9
 # Last updated: 2026-12-11
 # PARITY DIRECTIVE: Review remote behavior and control contracts against the component and version metadata in the same slice.
 # Notes:
@@ -16,24 +16,17 @@ substitutions:
   wifi_password: !secret wifi_password
 
   # Control-hub contract surfaces
-  remote_force_target_enabled: "false"
-  remote_forced_target: media_player.kitchen_wiim
   remote_target_helper: sensor.component_active_target
   remote_control_packet_sensor: sensor.spectra_ls_remote_control_packet
-  remote_fallback_target_sensor: sensor.component_now_playing_entity
-  remote_source_sensor: sensor.component_now_playing_source
-  remote_now_playing_state_sensor: sensor.component_now_playing_state
   remote_volume_acceleration_helper: input_boolean.spectra_ls_remote_volume_acceleration
 
   # Hardware pins (baseline defaults for ESP32-C6 Super Mini bring-up)
   encoder_pin_a: "2"
   encoder_pin_b: GPIO3
   encoder_press_pin: "1"
-  next_button_pin: "7"
   battery_adc_pin: GPIO6
 
   # Interaction tuning
-  button_cooldown_ms: "220"
   mute_cooldown_ms: "250"
   volume_step_cooldown_ms: "35"
   remote_volume_step_pct: "5"
@@ -54,7 +47,6 @@ substitutions:
   remote_brightness_default_pct: "50"
   remote_brightness_fixed_room_area_id: living_room
   remote_living_room_light_entity: light.living_room_lights
-  remote_unresolved_log_interval_ms: "1500"
   remote_direct_transport_enabled: "true"
 
   # Battery model
@@ -102,11 +94,8 @@ esphome:
         - lambda: |-
             const uint32_t now = millis();
             id(remote_last_input_ms) = now;
-            id(remote_last_transport_ms) = 0;
-            id(remote_last_unresolved_log_ms) = 0;
             id(remote_resolved_target) = "";
             id(remote_last_encoder_turn_interval_ms) = 1000;
-            id(remote_last_playing_ms) = 0;
             id(remote_last_encoder_interaction_ms) = now;
             id(remote_pending_encoder_delta) = 0;
 
@@ -159,8 +148,6 @@ deep_sleep:
         allow_other_uses: true
       - number: ${encoder_pin_a}
         allow_other_uses: true
-      - number: ${next_button_pin}
-        allow_other_uses: true
     mode: ANY_LOW
 
 time:
@@ -188,15 +175,7 @@ globals:
     type: uint32_t
     restore_value: no
     initial_value: "0"
-  - id: remote_last_transport_ms
-    type: uint32_t
-    restore_value: no
-    initial_value: "0"
   - id: remote_last_mute_ms
-    type: uint32_t
-    restore_value: no
-    initial_value: "0"
-  - id: remote_last_unresolved_log_ms
     type: uint32_t
     restore_value: no
     initial_value: "0"
@@ -236,10 +215,6 @@ globals:
     type: float
     restore_value: no
     initial_value: "0.5"
-  - id: remote_next_action_allowed
-    type: bool
-    restore_value: no
-    initial_value: "false"
   - id: remote_last_volume_sensor_ms
     type: uint32_t
     restore_value: no
@@ -248,10 +223,6 @@ globals:
     type: uint32_t
     restore_value: no
     initial_value: "1000"
-  - id: remote_last_playing_ms
-    type: uint32_t
-    restore_value: no
-    initial_value: "0"
   - id: remote_last_encoder_interaction_ms
     type: uint32_t
     restore_value: no
@@ -425,26 +396,6 @@ text_sensor:
           }
           id(remote_live_packet) = x;
           id(remote_route_valid) = true;
-  - platform: homeassistant
-    id: remote_fallback_target
-    entity_id: ${remote_fallback_target_sensor}
-    internal: true
-  - platform: homeassistant
-    id: remote_active_source
-    entity_id: ${remote_source_sensor}
-    internal: true
-  - platform: homeassistant
-    id: remote_now_playing_state
-    entity_id: ${remote_now_playing_state_sensor}
-    internal: true
-    on_value:
-      - lambda: |-
-          std::string state = x.c_str();
-          for (auto &c : state) c = (char) ::tolower(c);
-          if (state == "playing") {
-            id(remote_last_playing_ms) = millis();
-          }
-
   - platform: template
     name: "Remote Battery SoC Mode"
     id: remote_battery_soc_mode
@@ -869,22 +820,6 @@ binary_sensor:
         then:
           - script.execute: remote_emit_encoder_press
 
-  - platform: gpio
-    id: remote_next_track_button
-    name: "Remote Next Track Button"
-    pin:
-      number: ${next_button_pin}
-      allow_other_uses: true
-      mode:
-        input: true
-        pullup: true
-      inverted: true
-    filters:
-      - delayed_on: 20ms
-      - delayed_off: 20ms
-    on_press:
-      - script.execute: remote_emit_button_1
-
 script:
   - id: remote_note_input
     mode: restart
@@ -958,17 +893,6 @@ script:
               return ${remote_direct_transport_enabled};
           then:
             - script.execute: remote_mute_guarded
-
-  - id: remote_emit_button_1
-    mode: restart
-    then:
-      - script.execute: remote_note_input
-      - if:
-          condition:
-            lambda: |-
-              return id(remote_ha_api).is_connected();
-          then:
-            - script.execute: remote_next_track_guarded
 
   - id: remote_emit_encoder_long_press
     mode: restart
@@ -1158,76 +1082,6 @@ script:
           id(remote_last_mute_ms) = now;
           id(remote_resolved_target) = route.target;
 
-  - id: remote_next_track_guarded
-    mode: restart
-    then:
-      - script.execute: remote_note_input
-      - lambda: |-
-          id(remote_next_action_allowed) = false;
-          if (!${remote_direct_transport_enabled}) {
-            return;
-          }
-          const uint32_t now = millis();
-          if ((now - id(remote_last_transport_ms)) < (uint32_t) ${button_cooldown_ms}) {
-            return;
-          }
-
-          auto to_lower = [](std::string value) {
-            for (auto &c : value) c = (char) ::tolower(c);
-            return value;
-          };
-
-          auto is_unresolved = [&](const std::string &value) {
-            const std::string low = to_lower(value);
-            return (low.empty() || low == "unknown" || low == "unavailable" || low == "none" || low == "null");
-          };
-
-          std::string target = "";
-          if (${remote_force_target_enabled}) {
-            target = std::string("${remote_forced_target}");
-          } else {
-            target = id(remote_active_target).has_state() ? id(remote_active_target).state.c_str() : "";
-          }
-          std::string fallback = id(remote_fallback_target).has_state() ? id(remote_fallback_target).state.c_str() : "";
-          if (is_unresolved(target) && !is_unresolved(fallback)) {
-            target = fallback;
-          }
-
-          if (is_unresolved(target)) {
-            if ((now - id(remote_last_unresolved_log_ms)) >= (uint32_t) ${remote_unresolved_log_interval_ms}) {
-              id(remote_last_unresolved_log_ms) = now;
-              ESP_LOGW("remote", "next_track blocked: target unresolved (helper='%s' fallback='%s')", id(remote_active_target).state.c_str(), id(remote_fallback_target).state.c_str());
-            }
-            return;
-          }
-
-          std::string source = id(remote_active_source).has_state() ? id(remote_active_source).state.c_str() : "";
-          std::string source_low = to_lower(source);
-          const bool passthrough = source_low.find("optical") != std::string::npos ||
-                                   source_low.find("line-in") != std::string::npos ||
-                                   source_low.find("line in") != std::string::npos ||
-                                   source_low.find("aux") != std::string::npos ||
-                                   source_low.find("coax") != std::string::npos ||
-                                   source_low.find("hdmi") != std::string::npos ||
-                                   source_low.find("arc") != std::string::npos;
-          if (passthrough) {
-            ESP_LOGI("remote", "next_track blocked: passthrough source '%s'", source.c_str());
-            return;
-          }
-
-          id(remote_resolved_target) = target;
-          id(remote_last_transport_ms) = now;
-          id(remote_next_action_allowed) = true;
-      - if:
-          condition:
-            lambda: 'return id(remote_next_action_allowed);'
-          then:
-            - homeassistant.action:
-                action: media_player.media_next_track
-                data:
-                  entity_id: !lambda |-
-                    return id(remote_resolved_target);
-
 interval:
   - interval: 1s
     then:
@@ -1246,7 +1100,7 @@ interval:
             lambda: |-
               if (!${remote_has_battery}) return false;
               if (!${remote_deep_sleep_enabled}) return false;
-              if (id(remote_encoder_press_button).state || id(remote_next_track_button).state ||
+              if (id(remote_encoder_press_button).state ||
                   id(remote_encoder_wake_held).state) return false;
 
               const uint32_t tick = millis();
@@ -1264,7 +1118,6 @@ interval:
                     const gpio_num_t pins[] = {
                         (gpio_num_t) ${encoder_press_pin},
                         (gpio_num_t) ${encoder_pin_a},
-                        (gpio_num_t) ${next_button_pin},
                     };
                     size_t initialized = 0;
                     for (const auto pin : pins) {

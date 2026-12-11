@@ -1,8 +1,12 @@
 <!-- Description: Specification and phased roadmap for the Spectra LS custom Home Assistant component developed in parallel with existing runtime. -->
-<!-- Version: 2026.12.11.8 -->
+<!-- Version: 2026.12.11.9 -->
 <!-- Last updated: 2026-12-11 -->
 
 # Spectra LS Custom Component — Specification + Roadmap
+
+Remote hardware Plan Delta: operator reports no dedicated next-track button;
+remove the phantom GPIO7 runtime input/wake path. Component routing authority
+and release version remain unchanged; physical wake validation stays separate.
 
 Remote correction in progress: runtime action guards and C6 sleep-pin pulls are
 uploaded, with encoder-turn wake observed. Target/route/volume coherence is

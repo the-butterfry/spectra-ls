@@ -1,5 +1,5 @@
 <!-- Description: Retroactive architecture and feature documentation for the active Spectra LS ESPHome runtime codebase. -->
-<!-- Version: 2026.12.11.13 -->
+<!-- Version: 2026.12.11.14 -->
 <!-- Last updated: 2026-12-11 -->
 
 # Spectra LS Runtime Architecture (Retroactive Baseline)
@@ -16,11 +16,13 @@ charge-estimate-based sleep inhibition and gates guarded actions; it has been
 uploaded, with encoder-turn wake observed. Target, host and volume now use an
 atomic target-bound contract. Player acknowledgment and physical button-wake
 validation remain open; see the engineering-rigor inventory.
-Before entering EXT1 sleep, the C6 remote configures RTC-domain pull-ups on the
-encoder phase and both buttons; GPIO configuration errors block sleep and are
+Before entering EXT1 sleep, the corrected C6 remote configures RTC-domain pull-ups on the
+encoder phase and encoder press; GPIO configuration errors block sleep and are
 logged. Following an operator-reported encoder turn, an EXT1 wake identified
-the encoder phase (GPIO2) after about 99 seconds asleep. Button wake and
-post-wake control testing remain open.
+the encoder phase (GPIO2) after about 99 seconds asleep. Encoder-press wake and
+post-wake control testing remain open. The operator confirms there is no
+dedicated next-track button, so the fictitious GPIO7 input and wake path are
+removed in source; deployment remains to be verified.
 The remote's TCP worker separates producer queue metadata from its send history.
 A full queue rejects the new command instead of discarding an earlier one.
 Per-boot diagnostic counts distinguish queued, locally written, failed and

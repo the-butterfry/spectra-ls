@@ -1,5 +1,5 @@
 <!-- Description: Practical operations runbooks for docs parity, runtime validation, deployment proof, and rollback readiness. -->
-<!-- Version: 2026.12.11.7 -->
+<!-- Version: 2026.12.11.8 -->
 <!-- Last updated: 2026-12-11 -->
 
 # Operations Runbooks
@@ -11,6 +11,8 @@ The target-routing update blocks remote volume and mute when Home
 Assistant or the selected target's route/state is unavailable; reconnect HA and
 wait for the remote transport mode to report `wifi_api_live`. It has been
 uploaded and reported that mode; physical button-wake checks remain open.
+The operator confirms the remote has no dedicated next-track button; the GPIO7
+input and wake path are being removed. Encoder turn and press are unchanged.
 
 Use this page when something is broken and you want a clear next step, not a theory lecture.
 

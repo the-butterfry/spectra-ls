@@ -1,5 +1,5 @@
 <!-- Description: Engineering rigor baseline for custom-component migration decisions, contract inventory, and explicit tough-spot tracking. -->
-<!-- Version: 2026.12.11.8 -->
+<!-- Version: 2026.12.11.9 -->
 <!-- Last updated: 2026-12-11 -->
 
 # NOTES — Engineering Rigor Baseline
@@ -8,6 +8,12 @@
 
 ### Remote corrective slice inventory (2026-12-11)
 
+- Hardware correction: operator confirms no dedicated next-track button. The
+  runtime had exposed GPIO7 as next-track and EXT1 wake; remove that phantom
+  input. GPIO1 encoder press and GPIO2 phase retain their existing contract.
+  Runtime implementation in progress; component route/capability surfaces are
+  unchanged and have no corresponding remote GPIO. Component version unchanged;
+  P1 authority and P2 route contract unchanged; P3 phantom input retired.
 - Consumer update: `sensor.spectra_ls_remote_control_packet` binds
   component `sensor.component_active_target`, `sensor.component_control_hosts`,
   `sensor.component_control_port` and the selected player's volume/mute. Remote
@@ -20,7 +26,7 @@
   and target-switch validation pending; P3 direct dispatch retained. Runtime
   implemented and uploaded; component checked/not applicable, release metadata
   unchanged.
-- The deployed remote consumes `sensor.component_active_target`,
+- Before the route correction, the remote consumed `sensor.component_active_target`,
   but reads route hosts/port from main-system ESP exports and volume from a fixed
   media player. `custom_components/spectra_ls/sensor.py` exports component
   target, hosts, and port separately; `router.py` gates supported route capability.
@@ -34,8 +40,9 @@
   cause. After configuring the separate C6 RTC-domain pull-ups, an EXT1 GPIO2 wake
   was recorded and a subsequent sleep lasted about 99 seconds before another
   GPIO2 wake; the operator reported turning the encoder during this test.
-  GPIO1, GPIO2 and GPIO7 remain configured for wake; encoder press, next-button
-  and first-input control behavior remain unverified.
+  The deployed firmware also configured GPIO7 based on an incorrect hardware
+  assumption; removal is pending deployment. Encoder press and first-input
+  control behavior remain unverified.
 - Runtime sleep and action-guard corrections were uploaded; encoder wake was
   observed but button wake remains unverified. The target-bound packet and
   firmware consumer are tested and uploaded; physical and target-switch parity are open.

@@ -1,8 +1,14 @@
 <!-- Description: v-next implementation notes for Spectra LS System hardware-first control plan and migration policy. -->
-<!-- Version: 2026.12.11.8 -->
+<!-- Version: 2026.12.11.9 -->
 <!-- Last updated: 2026-12-11 -->
 
 # v-next NOTES — Hardware-First Control Plan (Implementation Guide)
+
+Remote hardware Plan Delta: the operator confirms there is no dedicated
+next-track button. Remove the fictitious GPIO7 input and wake path without
+changing encoder controls; P1 component target authority remains, P2 route
+contracts remain, and P3 no longer exposes nonexistent hardware. Runtime
+correction in progress; component release unchanged.
 
 Remote correction in progress: runtime guard and battery-sleep corrections are uploaded; C6 RTC wake-pin pull configuration and physical wake verification are in progress. Component route/volume coherence is deferred pending a verified joint contract; no source-of-truth change. P1 component routing remains authoritative, P2 parity remains open, P3 guarded dispatch is partially corrected. Component release metadata unchanged.
 

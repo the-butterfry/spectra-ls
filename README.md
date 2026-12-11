@@ -1,5 +1,5 @@
 <!-- Description: End-user overview for the Spectra L/S Home Assistant + ESPHome system. -->
-<!-- Version: 2026.12.11.7 -->
+<!-- Version: 2026.12.11.8 -->
 <!-- Last updated: 2026-12-11 -->
 
 # Spectra L/S
@@ -68,7 +68,7 @@ corrections; see [remote progress](docs/program/SPECTRA-LS-REMOTE-SCOPE-PROGRESS
 ### Optional remote lane (active project, additive)
 
 - **ESP32-C6 remote node**
-- Encoder and next-track button; battery telemetry and sleep support
+- Encoder controls; battery telemetry and sleep support
 
 ### Maintainer note
 
@@ -133,7 +133,7 @@ This section reflects an evidence-first compatibility audit against current upst
 ## Spectra LS Remote (new additive lane)
 
 - A new standalone ESPHome node (`spectra-ls-remote`) is being introduced as a **movable coffee-table control box**.
-- Turn for volume, short-press for mute, long-press for lighting adjustment, and use the dedicated button for next track.
+- Turn for volume, short-press for mute, and long-press for lighting adjustment.
 - The battery-aware remote uses Wi-Fi and direct TCP; sleep and control reliability corrections are still in progress.
 - Volume and mute require Home Assistant and the selected target's current route;
   they do not send potentially stale cached commands while disconnected.

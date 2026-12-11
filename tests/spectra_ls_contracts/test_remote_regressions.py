@@ -1,5 +1,5 @@
 # Description: Exercise remote sleep and guarded actions from the ESPHome YAML.
-# Version: 2026.12.11.6
+# Version: 2026.12.11.7
 # Last updated: 2026-12-11
 
 from pathlib import Path
@@ -85,10 +85,11 @@ class RemoteRegressionTests(unittest.TestCase):
             (ROOT / "esphome/spectra_ls_remote.yaml").read_text(),
             Loader=ESPHomeLoader,
         )
-        self.assertIn(
-            "${next_button_pin}",
+        self.assertEqual(
+            ["${encoder_press_pin}", "${encoder_pin_a}"],
             [pin["number"] for pin in config["deep_sleep"]["esp32_ext1_wakeup"]["pins"]],
         )
+        self.assertNotIn("remote_next_track_button", {item.get("id") for item in config["binary_sensor"]})
 
         def expand(code):
             code = re.sub(
@@ -109,9 +110,6 @@ class RemoteRegressionTests(unittest.TestCase):
         sleep = config["interval"][1]["then"][0]["if"]["condition"]["lambda"]
         wake_pins = config["interval"][1]["then"][0]["if"]["then"][0]["if"]["condition"]["lambda"]
         scripts = {item["id"]: item for item in config["script"]}
-        next_steps = scripts["remote_next_track_guarded"]["then"]
-        next_guard = next_steps[1]["lambda"]
-        next_condition = next_steps[2]["if"]["condition"]["lambda"]
         mute = scripts["remote_mute_guarded"]["then"][1]["lambda"]
         volume = scripts["remote_volume_adjust_guarded"]["then"][1]["lambda"]
         packet = next(
@@ -153,11 +151,10 @@ struct Api {
   bool is_connected() { return connected; }
   bool is_connected_with_state_subscription() { return connected; }
 };
-Text remote_active_target{"media_player.test"}, remote_fallback_target{""};
-Text remote_active_source{"Optical In"};
+Text remote_active_target{"media_player.test"};
 Numeric remote_battery_voltage_raw;
 Switch remote_volume_acceleration_enabled;
-Switch remote_encoder_press_button, remote_next_track_button, remote_encoder_wake_held;
+Switch remote_encoder_press_button, remote_encoder_wake_held;
 Api remote_ha_api;
 int sends = 0;
 bool queue_succeeds = true;
@@ -174,8 +171,6 @@ bool send_mute_multi(const std::string &, uint16_t, bool) { ++sends; return queu
         source += f"void sample(float x) {{ {expand(battery)} }}\n"
         source += f"bool should_sleep() {{ {expand(sleep)} }}\n"
         source += f"bool configure_wake_pins() {{ {expand(wake_pins)} }}\n"
-        source += f"void next_guard() {{ {expand(next_guard)} }}\n"
-        source += f"bool next_allowed() {{ {expand(next_condition)} }}\n"
         source += f"void receive(const std::string &x) {{ {expand(packet)} }}\n"
         source += f"void disconnect(const std::string &client_info) {{ {expand(disconnect)} }}\n"
         source += f"void mute() {{ {expand(mute)} }}\n"
@@ -190,14 +185,11 @@ int main() {
   remote_encoder_press_button.state = true;
   assert(!should_sleep());
   remote_encoder_press_button.state = false;
-  remote_next_track_button.state = true;
-  assert(!should_sleep());
-  remote_next_track_button.state = false;
   remote_encoder_wake_held.state = true;
   assert(!should_sleep());
   remote_encoder_wake_held.state = false;
   assert(configure_wake_pins());
-  assert((pulled_up_pins == std::vector<int>{1, 2, 7}));
+  assert((pulled_up_pins == std::vector<int>{1, 2}));
   failing_pin = 2;
   assert(!configure_wake_pins());
   assert((restored_pins == std::vector<int>{2, 1}));
@@ -211,13 +203,6 @@ int main() {
   sample(3.74f);
   remote_battery_charging_estimated = true;
   assert(should_sleep());
-  remote_resolved_target = "media_player.previous";
-  next_guard();
-  assert(!next_allowed());
-  remote_active_source.state = "Spotify";
-  next_guard();
-  assert(next_allowed());
-  assert(remote_resolved_target == "media_player.test");
   esphome::remote_control::Route parsed;
   assert(esphome::remote_control::parse_route("media_player.test|192.0.2.1, 192.0.2.2|8899|0.4|False", parsed));
   assert(!esphome::remote_control::parse_route("media_player.test|192.0.2.1,unknown|8899|0.4|False", parsed));

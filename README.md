@@ -1,10 +1,10 @@
 <!-- Description: End-user overview for the Spectra L/S Home Assistant + ESPHome system. -->
-<!-- Version: 2026.12.11.8 -->
-<!-- Last updated: 2026-12-11 -->
+<!-- Version: 2026.12.13.1 -->
+<!-- Last updated: 2026-12-13 -->
 
 # Spectra L/S
 
-**⚠️ State of project (reviewed 2026-12-11): Public beta. It works today, but it still changes quickly. If you want "set it once and never touch it," wait for a stable milestone.**
+**⚠️ State of project (reviewed 2026-12-13): Public beta. It works today, but it still changes quickly. If you want "set it once and never touch it," wait for a stable milestone.**
 
 ## What is Spectra L/S?
 
@@ -29,7 +29,8 @@ It exists to make home control feel instant and tactile, instead of app-heavy an
 
 AppleTV metadata recovery uses one bounded watchdog, not competing reload loops.
 If three attempts fail, Home Assistant shows a notification and stops retrying.
-An idle app can resemble a stalled connection; playback recovery is confirmed only
+An idle app or stale paused metadata on an active optical route can resemble a
+stalled connection; playback recovery is confirmed only
 when real metadata returns. See [AppleTV recovery operations](docs/wiki/Operations-Runbooks.md#appletv-metadata--blank-oled).
 
 Builds can run through a fingerprint-verified, paired Home Assistant ESPHome

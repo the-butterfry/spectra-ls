@@ -1,10 +1,37 @@
 <!-- Description: Engineering rigor baseline for custom-component migration decisions, contract inventory, and explicit tough-spot tracking. -->
-<!-- Version: 2026.12.11.10 -->
-<!-- Last updated: 2026-12-11 -->
+<!-- Version: 2026.12.13.1 -->
+<!-- Last updated: 2026-12-13 -->
 
 # NOTES — Engineering Rigor Baseline
 
 ## Intent (non-negotiable)
+
+### Stale-paused OLED incident (2026-12-13)
+
+- Inventory: `sensor.component_active_target` identifies the control carrier;
+  `sensor.component_now_playing_entity` identifies the metadata origin.
+  `sensor.component_now_playing_freshness_age` exposes `paused_stale_hidden`;
+  AppleTV `media_position_updated_at` supplies its clock. The existing HA
+  watchdog alone owns `homeassistant.reload_config_entry`.
+- Observed: hours-old paused AppleTV metadata, playing Optical In carrier and
+  `audio|blank`. One scoped integration reload restored real YouTube metadata
+  and `audio|oled:Funky 7 Inchies...`; no firmware masking was required.
+- Medium false-positive risk: Optical In can report playing while silent and
+  legitimate pauses can last indefinitely. Require selected sole AppleTV,
+  resolved app, known clock at least 900 seconds old, component paused
+  suppression and a different playing passthrough carrier; classify suspicion,
+  not verified playback. Keep sustained suspicion, budget and cooldown.
+- Stale paused metadata is idle rather than healthy without that context; it
+  cannot reset the breaker. Known clocks must postdate the recovery attempt.
+  Do not add volatile age attributes that restart the unchanged-context timer.
+- Runtime implemented in the watchdog; component existing policy checked,
+  implemented unchanged; firmware consumer unchanged. Both version tracks
+  reviewed, no component/ESP release bump. P1 upstream authority unchanged;
+  P2 contract consumer parity preserved; P3 one recovery writer.
+- Conflict review: no active competing AppleTV reload owner, app-only display
+  override or removed preview-age force-idle symbol. Keep unrelated legacy
+  migration contracts and local firmware edits out of this correction.
+  Pyatv transport root cause remains unproven; do not claim a protocol fix.
 
 ### Remote corrective slice inventory (2026-12-11)
 

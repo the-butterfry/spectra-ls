@@ -1,6 +1,6 @@
 <!-- Description: Retroactive architecture and feature documentation for the active Spectra LS ESPHome runtime codebase. -->
-<!-- Version: 2026.12.11.17 -->
-<!-- Last updated: 2026-12-11 -->
+<!-- Version: 2026.12.13.1 -->
+<!-- Last updated: 2026-12-13 -->
 
 # Spectra LS Runtime Architecture (Retroactive Baseline)
 
@@ -56,7 +56,7 @@ private and outside Git. Stage source files without cleaning the identity direct
 The initial direct-dashboard substitute is superseded, not an alternate fallback.
 Runtime/component contracts and release versions are unchanged by this workflow.
 
-## Current AppleTV recovery contract (2026-12-11)
+## Current AppleTV recovery contract (2026-12-13)
 
 One HA package watchdog owns integration reloads. Discovery selects only AppleTV
 media-player config entries; Music Assistant is not reloaded. Two-minute unchanged
@@ -68,12 +68,24 @@ exhaustion stops retries. See [operator recovery](../wiki/Operations-Runbooks.md
 Do not force playing idle after a fixed position-event age: HA extrapolates a
 position clock. The accumulated 900-second force-idle guard is removed. A playing
 clock beyond known track end plus 120 seconds can qualify as sustained suspicion;
-paused, unknown-duration and missing-clock sessions do not qualify by clock age.
+unknown-duration and missing-clock sessions do not qualify by clock age.
 
-Live-evidence exception: the selected independently active passthrough carrier may
-be the WiiM rather than AppleTV. With exactly one AppleTV, its idle app/missing
-metadata also qualifies for bounded suspicion; no such guessing is done across
-multiple AppleTV players.
+Carrier context comes from `sensor.component_active_target`, not
+`sensor.component_now_playing_entity`; these identify different roles.
+With exactly one AppleTV, its idle app/missing metadata also qualifies for bounded
+suspicion when a different active-target carrier is playing Optical/Line-In/AUX/
+Coax/HDMI/ARC. No such guessing is done across multiple AppleTV players.
+
+A selected sole AppleTV with paused metadata qualifies only when its known
+`media_position_updated_at` is at least 900 seconds old, its app is resolved,
+the component freshness contract reports `paused_stale_hidden`, and the separate
+passthrough carrier is playing. A legitimate long pause with an always-playing
+optical carrier can still match: this is a bounded recovery heuristic, not proof
+of sound or a diagnosed pyatv fault. Old paused clocks otherwise report idle,
+not healthy; they cannot reset recovery. Where a playback clock exists, both it
+and the upstream state update must postdate the last attempt before a stable
+healthy minute resets the breaker. Diagnostic attributes omit changing ages so
+they do not continually restart the unchanged-context timer.
 
 The component remains display/blank authority. Speculative firmware blank overrides
 are removed; canonical payload readiness can select an authorized screen but cannot

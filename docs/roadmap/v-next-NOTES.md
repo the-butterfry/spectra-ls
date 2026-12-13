@@ -1,8 +1,17 @@
 <!-- Description: v-next implementation notes for Spectra LS System hardware-first control plan and migration policy. -->
-<!-- Version: 2026.12.11.10 -->
-<!-- Last updated: 2026-12-11 -->
+<!-- Version: 2026.12.13.1 -->
+<!-- Last updated: 2026-12-13 -->
 
 # v-next NOTES — Hardware-First Control Plan (Implementation Guide)
+
+Stale-paused recovery Plan Delta (2026-12-13): extend the existing HA watchdog
+using the independent component active-target carrier, selected sole AppleTV,
+known 15-minute-old paused clock and component paused suppression. Do not revive
+display overrides or an age-only playing force-idle rule. Stale paused metadata
+cannot reset recovery; known recovery clocks must postdate the attempt.
+Runtime watchdog implemented; component contracts and ESP consumer checked
+unchanged, release versions unchanged. P1 upstream remains AppleTV; P2 existing
+metadata/OLED parity remains; P3 one bounded recovery writer remains.
 
 Remote hardware Plan Delta: the operator confirms there is no dedicated
 next-track button. Remove the fictitious GPIO7 input and wake path without

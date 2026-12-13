@@ -1,7 +1,14 @@
 <!-- Description: Repository changelog for Home Assistant + ESPHome work. -->
-<!-- Version: 2026.12.11.23 -->
-<!-- Last updated: 2026-12-11 -->
+<!-- Version: 2026.12.13.1 -->
+<!-- Last updated: 2026-12-13 -->
 # Changelog
+
+## 2026-12-13
+
+- AppleTV stale-paused recovery correction: the live AppleTV retained paused title/artist and an hours-old position clock while the independently selected Optical In carrier reported playing. A scoped AppleTV integration reload restored current YouTube metadata and the OLED. Extend the existing single watchdog, not a second reload lane: use `sensor.component_active_target` for carrier context rather than the selected metadata entity. Suspect paused playback only for the selected sole AppleTV, a known clock at least 15 minutes old, component `paused_stale_hidden`, a resolved app, and a different actively playing passthrough carrier. This is a bounded heuristic, not proof of audible playback; a genuinely paused TV with a continuously playing optical carrier may qualify. Preserve two-minute sustained suspicion, three persistent attempts and 15-minute spacing.
+- Legacy/conflict review: active runtime/component sources contain no remaining app-only display override, preview-age force-idle guard or competing AppleTV reload writer. Retain legitimate component metadata policy and firmware source/progress gates; do not add display masking, forced selection, age-only playing suppression or compatibility fallback. Old paused clocks cannot declare recovery healthy, and a known recovery clock must be updated after the attempt before resetting the breaker.
+- Two-track disposition: runtime **implemented** in the HA watchdog; ESP OLED consumer checked/not-applicable to this upstream recovery correction (unchanged, no firmware build/upload required). Component **implemented** through existing freshness/metadata contracts, checked unchanged; no new reload writer or metadata fabrication. Version review: HA package and tests updated; ESP source and component manifest release unchanged because their behavior/API has not changed. P1 upstream remains AppleTV; P2 existing component/OLED consumer contracts remain; P3 recovery stays single-owner.
+- Validation: 15 focused unittest cases passed, covering watchdog predicates/actions and existing component app-only/long-video contracts. The two new missed-recovery/reset regressions fail against the prior HEAD watchdog. HA `check_config` returned `valid`, no errors or warnings; `template.reload` and `automation.reload` returned HTTP 200. HA's real template engine replay returned `healthy` at 899 seconds and `suspected_stall` at 900 and 51,600 seconds for the controlled paused incident shape; no live state was forged. Live automation configuration contains the clock reset guard and exactly one reload action. Live health reports `healthy`, independent passthrough context `true`, attempts `0.0`, and OLED `audio|oled:Funky 7 Inchies from SPASIBO Rec`. New automatic recovery was not forced during healthy playback; original incident recovery was the scoped manual reload. Source and live automation inventory found no competing AppleTV reload path.
 
 ## 2026-12-11
 

@@ -1,6 +1,6 @@
 # Description: Execute AppleTV watchdog YAML predicates and actions against controlled state clocks.
-# Version: 2026.12.11.2
-# Last updated: 2026-12-11
+# Version: 2026.12.13.1
+# Last updated: 2026-12-13
 
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -156,6 +156,7 @@ class AppleTVRecoveryTests(unittest.TestCase):
     def test_active_optical_route_recovers_the_single_stalled_appletv(self):
         self.attributes = {"app_name": "YouTube"}
         self.selected = "media_player.test_wiim"
+        self.state_values["sensor.component_active_target"] = self.selected
         self.state_values[self.selected] = "playing"
         self.entity_attributes[self.selected] = {"source": "Optical In"}
         self.assertEqual(self.health_state(), "suspected_stall")
@@ -184,6 +185,65 @@ class AppleTVRecoveryTests(unittest.TestCase):
         self.attributes["media_duration"] = 600
         self.attributes["media_position_updated_at"] = None
         self.assertEqual(self.health_state(), "healthy")
+
+    def test_selected_stale_paused_origin_uses_independent_active_carrier(self):
+        self.upstream = "paused"
+        self.attributes = {
+            "app_name": "YouTube", "media_title": "Old video",
+            "media_position_updated_at": (self.clock - timedelta(hours=14)).isoformat(),
+        }
+        carrier = "media_player.test_wiim"
+        self.state_values["sensor.component_active_target"] = carrier
+        self.state_values[carrier] = "playing"
+        self.entity_attributes[carrier] = {"source": "Optical In"}
+        self.entity_attributes["sensor.component_now_playing_freshness_age"] = {
+            "suppression_reason": "paused_stale_hidden",
+        }
+        self.assertEqual(self.health_state(), "suspected_stall")
+        self.age = 119
+        self.attempt()
+        self.assertEqual(self.calls, [])
+        self.age = 120
+        self.attempt()
+        self.assertIn(("homeassistant.reload_config_entry", {"entry_id": self.entry}), self.calls)
+
+        for state in ("paused", "buffering", "idle", "unavailable"):
+            with self.subTest(carrier_state=state):
+                self.state_values[carrier] = state
+                self.assertEqual(self.health_state(), "idle")
+        self.state_values[carrier] = "playing"
+        self.entity_attributes[carrier]["source"] = "Spotify"
+        self.assertEqual(self.health_state(), "idle")
+        self.entity_attributes[carrier]["source"] = "Optical In"
+        self.selected = carrier
+        self.assertEqual(self.health_state(), "idle")
+        self.selected = self.players[0]
+        self.players.append("media_player.test_other_appletv")
+        self.assertEqual(self.health_state(), "idle")
+
+    def test_paused_suspicion_requires_known_old_clock_and_component_suppression(self):
+        self.upstream = "paused"
+        self.attributes = {"app_name": "YouTube", "media_title": "Paused video"}
+        carrier = "media_player.test_wiim"
+        self.state_values.update({"sensor.component_active_target": carrier, carrier: "playing"})
+        self.entity_attributes[carrier] = {"source": "Optical In"}
+        self.entity_attributes["sensor.component_now_playing_freshness_age"] = {
+            "suppression_reason": "paused_stale_hidden",
+        }
+        for clock in (None, "invalid", self.clock + timedelta(seconds=1),
+                      self.clock - timedelta(seconds=899)):
+            with self.subTest(clock=clock):
+                self.attributes["media_position_updated_at"] = clock
+                self.assertEqual(self.health_state(), "healthy")
+        self.attributes["media_position_updated_at"] = self.clock - timedelta(seconds=900)
+        self.assertEqual(self.health_state(), "suspected_stall")
+        self.entity_attributes["sensor.component_now_playing_freshness_age"] = {}
+        self.assertEqual(self.health_state(), "idle")
+        self.entity_attributes["sensor.component_now_playing_freshness_age"] = {
+            "suppression_reason": "paused_stale_hidden",
+        }
+        self.attributes["app_name"] = "unknown"
+        self.assertEqual(self.health_state(), "idle")
 
     def test_unavailable_player_is_recoverable_but_unknown_metadata_is_not_health(self):
         self.upstream = "unavailable"
@@ -237,7 +297,8 @@ class AppleTVRecoveryTests(unittest.TestCase):
         self.upstream = "playing"
         self.attributes = {"media_title": "Real track"}
         branch = self.package["automation"][1]["action"][1]["choose"][0]
-        context = {"player": self.players[0], "entry": self.entry, "attempts": 3}
+        context = {"player": self.players[0], "entry": self.entry, "attempts": 3,
+                   "recovery_clock": None}
         self.upstream_updated = self.clock - timedelta(seconds=200)
         self.assertFalse(self.conditions(branch["conditions"], context))
         self.upstream_updated = self.clock
@@ -249,6 +310,21 @@ class AppleTVRecoveryTests(unittest.TestCase):
         self.assertEqual(self.state_values["input_number.spectra_ls_appletv_recovery_attempts"], 0)
         self.assertIn(("persistent_notification.dismiss",
                        {"notification_id": "spectra_ls_appletv_recovery"}), self.calls)
+
+    def test_old_playback_clock_cannot_reset_breaker_on_unrelated_attribute_update(self):
+        self.upstream = "playing"
+        self.attributes = {"media_title": "Long video"}
+        self.state_values["input_datetime.spectra_ls_appletv_last_reload"] = (
+            self.clock - timedelta(seconds=100)).isoformat()
+        branch = self.package["automation"][1]["action"][1]["choose"][0]
+        context = {"player": self.players[0], "entry": self.entry, "attempts": 3,
+                   "recovery_clock": (self.clock - timedelta(seconds=101)).timestamp()}
+        self.assertFalse(self.conditions(branch["conditions"], context))
+        context["recovery_clock"] = (self.clock - timedelta(seconds=100)).timestamp()
+        self.assertTrue(self.conditions(branch["conditions"], context))
+        self.upstream = "paused"
+        self.attributes["media_position_updated_at"] = self.clock - timedelta(hours=14)
+        self.assertFalse(self.conditions(branch["conditions"], context))
 
 
 if __name__ == "__main__":

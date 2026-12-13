@@ -1,8 +1,16 @@
 <!-- Description: Specification and phased roadmap for the Spectra LS custom Home Assistant component developed in parallel with existing runtime. -->
-<!-- Version: 2026.12.11.10 -->
-<!-- Last updated: 2026-12-11 -->
+<!-- Version: 2026.12.13.1 -->
+<!-- Last updated: 2026-12-13 -->
 
 # Spectra LS Custom Component — Specification + Roadmap
+
+Stale-paused recovery Plan Delta (2026-12-13): the HA watchdog consumes the
+component's distinct active-target and metadata-origin contracts. Selected sole
+AppleTV, old paused clock, component paused suppression and playing passthrough
+carrier qualify for bounded suspicion, not invented playback. Old paused data
+cannot reset the breaker; known clocks must be updated after the attempt.
+Runtime implemented; component and ESP contracts checked unchanged, no release
+bump. P1 source unchanged; P2 consumer parity retained; P3 recovery single-owner.
 
 Remote hardware Plan Delta: operator reports no dedicated next-track button;
 the phantom GPIO7 runtime input/wake path is removed and uploaded. Component routing authority

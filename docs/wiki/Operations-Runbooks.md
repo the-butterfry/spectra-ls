@@ -1,6 +1,6 @@
 <!-- Description: Practical operations runbooks for docs parity, runtime validation, deployment proof, and rollback readiness. -->
-<!-- Version: 2026.12.11.9 -->
-<!-- Last updated: 2026-12-11 -->
+<!-- Version: 2026.12.13.1 -->
+<!-- Last updated: 2026-12-13 -->
 
 # Operations Runbooks
 
@@ -38,11 +38,19 @@ stalled: HA cannot prove from this state whether you are actually watching video
 Normal idle without selected app context is not reloaded.
 Playing with a known duration and position clock also qualifies for suspicion if
 its projected position exceeds track end by 120 seconds. Old position timestamps
-alone do not: HA extrapolates playback from them. Paused, live/unknown-duration and
+alone do not: HA extrapolates playback from them. Live/unknown-duration and
 missing-clock sessions are not declared expired.
-The exception is independently playing/paused/buffering Optical/Line-In/AUX/Coax/HDMI/ARC
-on the selected carrier with exactly one AppleTV: its idle app without metadata
+The exception is independently playing Optical/Line-In/AUX/Coax/HDMI/ARC
+on the component's active control target with exactly one AppleTV: its idle app without metadata
 also qualifies as suspicion. This still does not prove what AppleTV is playing.
+
+Stale paused metadata also qualifies only for the selected sole AppleTV, a
+resolved app, a known position clock at least 15 minutes old, component
+`paused_stale_hidden`, and a different active control target playing on that
+passthrough source. A recent pause, missing clock or inactive carrier does not
+qualify. A genuinely paused TV with a continuously playing optical carrier may
+still match; the same cooldown and attempt limit prevent an endless reload loop.
+Stale paused metadata otherwise reports idle rather than healthy.
 
 Check `sensor.spectra_ls_appletv_health` and
 `input_text.spectra_ls_appletv_recovery_result`. Home Assistant shows one persistent
@@ -52,14 +60,16 @@ failed attempts, automatic reloads stop. Check AppleTV connectivity/pairing and
 integration diagnostics; do not repeatedly reload Music Assistant.
 
 Actual playing/paused/buffering state **with title or artist metadata**, stable for
-one minute and updated after the attempt, resets the breaker and dismisses the
+one minute and updated after the attempt (including its position clock when
+present), resets the breaker and dismisses the
 notification. Idle or availability alone does not. After correcting the upstream
 cause, manually setting `input_number.spectra_ls_appletv_recovery_attempts` to `0`
 re-arms recovery without bypassing the 15-minute cooldown. Ambiguous multi-player
 discovery is reported in the health sensor and does not reload any entry.
 
-Deployment: validate HA configuration, restart HA to load the new package helpers
-and component code, then verify the health entities and automation are loaded.
+Deployment: validate HA configuration. For watchdog-only changes with existing
+helpers, reload templates and automations; restart HA only when adding helpers
+or changing component code. Verify the health entities and automation are loaded.
 Firmware cleanup requires compile and OTA independently of HA activation.
 
 ## HA ESPHome builder

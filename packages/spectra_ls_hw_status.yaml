@@ -1,6 +1,6 @@
 # Description: Hardware status polling and single-owner AppleTV metadata recovery watchdog.
-# Version: 2026.12.11.2
-# Last updated: 2026-12-11
+# Version: 2026.12.13.1
+# Last updated: 2026-12-13
 # PARITY DIRECTIVE: Behavior/contract edits require runtime/component and version parity review.
 
 command_line:
@@ -76,11 +76,20 @@ template:
             {{ player_state == 'playing' and playback_duration > 0 and playback_position >= 0
                and playback_clock is not none and as_timestamp(now()) >= playback_clock
                and playback_position + as_timestamp(now()) - playback_clock > playback_duration + 120 }}
+          carrier: "{{ states('sensor.component_active_target') }}"
           passthrough_playback: >-
-            {{ states(selected) in ['playing', 'paused', 'buffering']
-               and (state_attr(selected, 'source') | default('', true) | lower)
+            {{ carrier != player and states(carrier) == 'playing'
+               and (state_attr(carrier, 'source') | default('', true) | lower)
                    is search('optical|line.in|aux|coax|hdmi|(^|[^a-z])arc([^a-z]|$)')
                and players | count == 1 }}
+          paused_clock_stale: >-
+            {{ player_state == 'paused' and playback_clock is not none
+               and as_timestamp(now()) - playback_clock >= 900 }}
+          paused_passthrough_stall: >-
+            {{ paused_clock_stale and passthrough_playback and player == selected
+               and app not in ['', 'unknown', 'unavailable', 'none', 'null']
+               and state_attr('sensor.component_now_playing_freshness_age', 'suppression_reason')
+                   == 'paused_stale_hidden' }}
           health: >-
             {% set placeholders = ['', 'unknown', 'unavailable', 'none', 'null'] %}
             {% set payload = title | lower not in placeholders or artist | lower not in placeholders %}
@@ -90,8 +99,10 @@ template:
               ambiguous
             {% elif player_state in ['unknown', 'unavailable'] %}
               unreachable
-            {% elif playback_clock_expired %}
+            {% elif playback_clock_expired or paused_passthrough_stall %}
               suspected_stall
+            {% elif paused_clock_stale %}
+              idle
             {% elif player_state in ['playing', 'paused', 'buffering'] %}
               {{ 'healthy' if payload else 'suspected_stall' }}
             {% elif player_state == 'idle' and (player == selected or passthrough_playback)
@@ -111,8 +122,10 @@ template:
           upstream_app: "{{ app }}"
           passthrough_playback: "{{ passthrough_playback }}"
           playback_clock_expired: "{{ playback_clock_expired }}"
+          paused_passthrough_stall: "{{ paused_passthrough_stall }}"
           reason: >-
             {{ 'playback_clock_past_track_end' if playback_clock_expired
+               else 'paused_stale_on_active_passthrough' if paused_passthrough_stall
                else 'app_without_playback_metadata' if health | trim == 'suspected_stall'
                else health | trim }}
   - binary_sensor:
@@ -161,6 +174,7 @@ automation:
           player: "{{ state_attr('sensor.spectra_ls_appletv_health', 'player') or '' }}"
           entry: "{{ state_attr('sensor.spectra_ls_appletv_health', 'config_entry_id') or '' }}"
           attempts: "{{ states('input_number.spectra_ls_appletv_recovery_attempts') | int(0) }}"
+          recovery_clock: "{{ as_timestamp(state_attr(player, 'media_position_updated_at'), none) }}"
       - choose:
           - conditions:
               - condition: state
@@ -173,7 +187,9 @@ automation:
                      and entry == states('input_text.spectra_ls_appletv_recovery_entry')
                      and as_timestamp(now()) - as_timestamp(states.sensor.spectra_ls_appletv_health.last_updated) >= 60
                      and states[player].last_updated.timestamp() >=
-                       as_timestamp(states('input_datetime.spectra_ls_appletv_last_reload'), 0) }}
+                       as_timestamp(states('input_datetime.spectra_ls_appletv_last_reload'), 0)
+                     and (recovery_clock is none or recovery_clock >=
+                       as_timestamp(states('input_datetime.spectra_ls_appletv_last_reload'), 0)) }}
             sequence:
               - service: input_number.set_value
                 target:

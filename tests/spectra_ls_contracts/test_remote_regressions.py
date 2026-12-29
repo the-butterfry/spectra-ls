@@ -1,6 +1,6 @@
 # Description: Exercise remote sleep and guarded actions from the ESPHome YAML.
-# Version: 2026.12.11.7
-# Last updated: 2026-12-11
+# Version: 2026.12.29.1
+# Last updated: 2026-12-29
 
 from pathlib import Path
 import re
@@ -120,6 +120,7 @@ class RemoteRegressionTests(unittest.TestCase):
 
         source = """
 #include <string>
+#include <string_view>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -128,6 +129,11 @@ class RemoteRegressionTests(unittest.TestCase):
 #include <vector>
 #include "remote_control_route.h"
 using std::isnan;
+struct StringRef {
+  std::string_view value;
+  explicit StringRef(std::string_view text = {}) : value(text) {}
+  operator std::string() const { return std::string(value); }
+};
 #define ESP_LOGW(...) ((void)0)
 #define ESP_LOGI(...) ((void)0)
 #define ESP_LOGD(...) ((void)0)
@@ -172,7 +178,7 @@ bool send_mute_multi(const std::string &, uint16_t, bool) { ++sends; return queu
         source += f"bool should_sleep() {{ {expand(sleep)} }}\n"
         source += f"bool configure_wake_pins() {{ {expand(wake_pins)} }}\n"
         source += f"void receive(const std::string &x) {{ {expand(packet)} }}\n"
-        source += f"void disconnect(const std::string &client_info) {{ {expand(disconnect)} }}\n"
+        source += f"template<typename ClientInfo> void disconnect(const ClientInfo &client_info) {{ {expand(disconnect)} }}\n"
         source += f"void mute() {{ {expand(mute)} }}\n"
         source += f"void volume(int delta) {{ {expand(volume)} }}\n"
         source += """
@@ -249,13 +255,21 @@ int main() {
   receive("unavailable");
   assert(!remote_route_valid);
   receive("media_player.other|192.0.2.2|9000|0.4|False");
-  disconnect("ESPHome dashboard");
+  disconnect(std::string("ESPHome dashboard"));
   assert(remote_route_valid);
-  disconnect("Home Assistant 2026.12.2");
+  disconnect(std::string("Home Assistant 2026.12.2"));
   assert(!remote_route_valid);
   receive("media_player.other|192.0.2.2|9000|0.4|False");
+  disconnect(StringRef("ESPHome dashboard"));
+  assert(remote_route_valid);
+  disconnect(StringRef("Home Assistant 2026.12.3"));
+  assert(!remote_route_valid);
+  receive("media_player.other|192.0.2.2|9000|0.4|False");
+  disconnect(StringRef());
+  assert(remote_route_valid);
+  receive("media_player.other|192.0.2.2|9000|0.4|False");
   remote_ha_api.connected = false;
-  disconnect("other client");
+  disconnect(StringRef("other client"));
   assert(!remote_route_valid);
   const int sends_before_disconnect = sends;
   volume(1); mute();

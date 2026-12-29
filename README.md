@@ -1,10 +1,10 @@
 <!-- Description: End-user overview for the Spectra L/S Home Assistant + ESPHome system. -->
-<!-- Version: 2026.12.13.1 -->
-<!-- Last updated: 2026-12-13 -->
+<!-- Version: 2026.12.29.1 -->
+<!-- Last updated: 2026-12-29 -->
 
 # Spectra L/S
 
-**⚠️ State of project (reviewed 2026-12-13): Public beta. It works today, but it still changes quickly. If you want "set it once and never touch it," wait for a stable milestone.**
+**⚠️ State of project (reviewed 2026-12-29): Public beta. It works today, but it still changes quickly. If you want "set it once and never touch it," wait for a stable milestone.**
 
 ## What is Spectra L/S?
 
@@ -40,6 +40,7 @@ See [HA builder workflow](docs/wiki/Operations-Runbooks.md#ha-esphome-builder).
 
 The separate battery remote is undergoing sleep and control reliability
 corrections; see [remote progress](docs/program/SPECTRA-LS-REMOTE-SCOPE-PROGRESS.md).
+Its HA disconnect guard now builds with ESPHome 2026.12.3 without changing controls.
 
 ## Who this is for right now
 

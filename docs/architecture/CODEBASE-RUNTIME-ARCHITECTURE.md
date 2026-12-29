@@ -1,6 +1,6 @@
 <!-- Description: Retroactive architecture and feature documentation for the active Spectra LS ESPHome runtime codebase. -->
-<!-- Version: 2026.12.13.1 -->
-<!-- Last updated: 2026-12-13 -->
+<!-- Version: 2026.12.29.1 -->
+<!-- Last updated: 2026-12-29 -->
 
 # Spectra LS Runtime Architecture (Retroactive Baseline)
 
@@ -9,6 +9,12 @@
 This document captures the **current active runtime architecture** for `esphome/spectra_ls_system` so future changes can be made against a stable, explicit baseline.
 
 Entry point: `esphome/spectra_ls_system.yaml`
+
+Remote build compatibility (2026-12-29): ESPHome 2026.12 supplies API
+`client_info` as `StringRef`. Convert it to a standard string before the existing
+HA client prefix comparison; HA disconnect still invalidates the route even
+with another subscriber connected. No fallback or control-contract change.
+Paired HA compile on ESPHome 2026.12.3 / ESP-IDF 6.1.1 succeeded.
 
 The standalone C6 remote has a separate firmware entry point,
 `esphome/spectra_ls_remote.yaml`. The first correction removes

@@ -1,8 +1,12 @@
 <!-- Description: v-next implementation notes for Spectra LS System hardware-first control plan and migration policy. -->
-<!-- Version: 2026.12.13.1 -->
-<!-- Last updated: 2026-12-13 -->
+<!-- Version: 2026.12.29.1 -->
+<!-- Last updated: 2026-12-29 -->
 
 # v-next NOTES — Hardware-First Control Plan (Implementation Guide)
+
+Remote build compatibility (2026-12-29): standard-string conversion fixes the
+ESPHome 2026.12 `StringRef` callback build error. Runtime implemented, component
+checked unchanged; no release bump or P1/P2/P3 ownership/dispatch change.
 
 Stale-paused recovery Plan Delta (2026-12-13): extend the existing HA watchdog
 using the independent component active-target carrier, selected sole AppleTV,

@@ -1,6 +1,6 @@
 # Description: Standalone ESPHome config for Spectra LS Remote tabletop control box (encoder and battery telemetry).
-# Version: 2026.12.11.9
-# Last updated: 2026-12-11
+# Version: 2026.12.29.1
+# Last updated: 2026-12-29
 # PARITY DIRECTIVE: Review remote behavior and control contracts against the component and version metadata in the same slice.
 # Notes:
 # - BLE transport removed; control lane is direct Wi-Fi/TCP.
@@ -116,7 +116,8 @@ api:
   homeassistant_services: true
   on_client_disconnected:
     - lambda: |-
-        if (client_info.compare(0, 15, "Home Assistant ") == 0 ||
+        const std::string client_name(client_info);
+        if (client_name.compare(0, 15, "Home Assistant ") == 0 ||
             !id(remote_ha_api).is_connected_with_state_subscription()) {
           id(remote_route_valid) = false;
         }

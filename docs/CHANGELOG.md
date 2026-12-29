@@ -1,7 +1,12 @@
 <!-- Description: Repository changelog for Home Assistant + ESPHome work. -->
-<!-- Version: 2026.12.13.1 -->
-<!-- Last updated: 2026-12-13 -->
+<!-- Version: 2026.12.29.1 -->
+<!-- Last updated: 2026-12-29 -->
 # Changelog
+
+## 2026-12-29
+
+- Remote ESPHome 2026.12.3 build correction: the HA disconnect guard called the three-argument `std::string::compare` overload on ESPHome's new `StringRef` callback argument. Use its supported standard-string conversion before matching the HA client prefix; keep route invalidation on HA disconnect and preserve other subscribers. Regression coverage executes the guard with both standard-string and non-owning callback shapes. Runtime track: implemented; component track: existing target/route authority checked, no equivalent ESPHome callback and no code change required. Version review: remote/test source updated; component release unchanged. P1/P2/P3 ownership and dispatch unchanged; no legacy fallback or framework downgrade. Wake-cause deprecation is nonfatal and is not the reported compiler error.
+- Validation: three remote regression tests passed, exercising the actual control/sleep lambdas, both disconnect callback shapes, empty client identity, target-bound route and TCP worker. Paired HA receiver compile `db0a2775f08b` completed exit 0, `Successfully compiled program`, verified remote source `Home Assistant ESPHome`, ESPHome `2026.12.3`, ESP-IDF `6.1.1`. The first attempted `data()` conversion failed on that receiver; the final supported standard-string conversion compiled. No local compiler or framework downgrade was used. OTA pending; remote was asleep at initial availability check.
 
 ## 2026-12-13
 

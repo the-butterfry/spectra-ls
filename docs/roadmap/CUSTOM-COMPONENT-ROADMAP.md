@@ -1,8 +1,13 @@
 <!-- Description: Specification and phased roadmap for the Spectra LS custom Home Assistant component developed in parallel with existing runtime. -->
-<!-- Version: 2026.12.13.1 -->
-<!-- Last updated: 2026-12-13 -->
+<!-- Version: 2026.12.29.1 -->
+<!-- Last updated: 2026-12-29 -->
 
 # Spectra LS Custom Component — Specification + Roadmap
+
+Remote ESPHome 2026.12 build correction (2026-12-29): adapt `StringRef` before
+the existing HA disconnect prefix check. Runtime implemented, component existing
+route authority checked unchanged; version review requires no component release
+bump. P1/P2/P3 contracts unchanged, no legacy fallback revived.
 
 Stale-paused recovery Plan Delta (2026-12-13): the HA watchdog consumes the
 component's distinct active-target and metadata-origin contracts. Selected sole

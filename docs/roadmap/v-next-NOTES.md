@@ -1,8 +1,15 @@
 <!-- Description: v-next implementation notes for Spectra LS System hardware-first control plan and migration policy. -->
-<!-- Version: 2026.12.29.1 -->
+<!-- Version: 2026.12.29.2 -->
 <!-- Last updated: 2026-12-29 -->
 
 # v-next NOTES — Hardware-First Control Plan (Implementation Guide)
+
+Remote lighting Plan Delta (2026-12-29): replace the fixed room and absolute
+brightness cache with configurable entity-label targeting, independent relative
+steps, group toggle and serialized entry pulse. Retain a 30-second inactivity
+timeout and long-press Audio return. Runtime remote/HA implementation; component
+audio authority checked unchanged, no release bump. P1 audio source unchanged;
+P2 label/action parity validation required; P3 direct audio TCP unchanged.
 
 Remote build compatibility (2026-12-29): standard-string conversion fixes the
 ESPHome 2026.12 `StringRef` callback build error. Runtime implemented, component

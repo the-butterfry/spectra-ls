@@ -1,7 +1,8 @@
 # Description: Exercise remote sleep and guarded actions from the ESPHome YAML.
-# Version: 2026.12.29.1
+# Version: 2026.12.29.2
 # Last updated: 2026-12-29
 
+import ast
 from pathlib import Path
 import re
 import subprocess
@@ -9,6 +10,7 @@ import tempfile
 import unittest
 
 from jinja2 import Environment
+from jinja2.nativetypes import NativeEnvironment
 import yaml
 
 
@@ -24,6 +26,75 @@ ESPHomeLoader.add_constructor("!lambda", lambda loader, node: loader.construct_s
 
 
 class RemoteRegressionTests(unittest.TestCase):
+    def test_lighting_relative_steps_saturate_independently(self):
+        sequence = yaml.safe_load((ROOT / "packages/spectra_ls_remote.yaml").read_text())[
+            "script"]["spectra_ls_remote_lighting"]["sequence"]
+        template = sequence[3]["default"][0]["variables"]["plan"]
+        states = {"light.full": "on", "light.mid": "on", "light.low": "on",
+                  "light.off": "off", "light.switch": "on", "light.missing": "on"}
+        brightness = {"light.full": 255, "light.mid": 230, "light.low": 10}
+        env = NativeEnvironment()
+        env.globals.update(
+            is_state=lambda entity, value: states[entity] == value,
+            state_attr=lambda entity, key: (["onoff"] if entity == "light.switch" else ["brightness"])
+            if key == "supported_color_modes" else brightness.get(entity),
+        )
+        def plan(step):
+            rendered = env.from_string(template).render(
+                available_targets=list(states), operation="step", step=step)
+            return ast.literal_eval(rendered.strip()) if isinstance(rendered, str) else rendered
+
+        up = {item["entity"]: item for item in plan(6)}
+        self.assertNotIn("light.full", up)
+        self.assertEqual(up["light.mid"]["brightness"], 245)
+        self.assertEqual(up["light.low"]["brightness"], 25)
+        self.assertEqual(up["light.off"]["brightness"], 15)
+        self.assertNotIn("light.switch", up)
+        self.assertTrue(up["light.missing"]["invalid"])
+        brightness["light.mid"] = 255
+        up = {item["entity"]: item for item in plan(6)}
+        self.assertNotIn("light.mid", up)
+        self.assertEqual(up["light.low"]["brightness"], 25)
+        down = {item["entity"]: item for item in plan(-6)}
+        self.assertEqual(down["light.full"]["brightness"], 240)
+        self.assertFalse(down["light.low"]["on"])
+        self.assertNotIn("light.off", down)
+
+    def test_lighting_label_scope_and_pulse_restore_guard(self):
+        sequence = yaml.safe_load((ROOT / "packages/spectra_ls_remote.yaml").read_text())[
+            "script"]["spectra_ls_remote_lighting"]["sequence"]
+        env = NativeEnvironment()
+        state = {"light.a": "on", "light.b": "off", "light.bad": "unavailable"}
+        brightness = {"light.a": 100, "light.b": None}
+        env.tests["match"] = lambda value, pattern: bool(re.match(pattern, value))
+        env.tests["is_state"] = lambda entity, value: state.get(entity) == value
+        env.globals.update(
+            label_entities=lambda label: ["light.a", "light.b", "light.bad", "switch.unrelated"],
+            is_state=lambda entity, value: state.get(entity) == value,
+            state_attr=lambda entity, key: ["brightness"] if key == "supported_color_modes"
+            else brightness.get(entity),
+        )
+        self.assertEqual(env.from_string(sequence[0]["variables"]["targets"]).render(
+            resolved_label="remote"), ["light.a", "light.b", "light.bad"])
+        self.assertEqual(env.from_string(sequence[0]["variables"]["targets"]).render(
+            resolved_label=None), [])
+        self.assertEqual(env.from_string(sequence[0]["variables"]["available_targets"]).render(
+            targets=list(state)), ["light.a", "light.b"])
+        template = sequence[3]["default"][0]["variables"]["plan"]
+        rendered = env.from_string(template).render(
+            available_targets=["light.a", "light.b"], operation="pulse", step=0)
+        plan = ast.literal_eval(rendered.strip()) if isinstance(rendered, str) else rendered
+        self.assertEqual(plan[0]["original_brightness"], 100)
+        self.assertEqual(plan[0]["brightness"], 49)
+        self.assertFalse(plan[1]["original_on"])
+        guard = sequence[3]["default"][4]["then"][1]["repeat"]["sequence"][0]["if"][0]["value_template"]
+        brightness["light.a"] = 49
+        self.assertTrue(env.from_string(guard).render(repeat={"item": plan[0]}))
+        brightness["light.a"] = 180
+        self.assertFalse(env.from_string(guard).render(repeat={"item": plan[0]}))
+        state["light.a"] = "off"
+        self.assertFalse(env.from_string(guard).render(repeat={"item": plan[0]}))
+
     def test_control_packet_is_target_bound(self):
         config = yaml.safe_load((ROOT / "packages/spectra_ls_remote.yaml").read_text())
         template = config["template"][0]["sensor"][0]["state"]
@@ -117,6 +188,12 @@ class RemoteRegressionTests(unittest.TestCase):
             if item.get("id") == "remote_control_packet"
         )["on_value"][0]["lambda"]
         disconnect = config["api"]["on_client_disconnected"][0]["lambda"]
+        mode_change = scripts["remote_emit_encoder_long_press"]["then"][2]["lambda"]
+        lighting_step = scripts["remote_brightness_adjust_guarded"]["then"][1]["if"]["condition"]["lambda"]
+        lighting_press = scripts["remote_emit_encoder_press"]["then"][2]["if"]
+        press_mode = lighting_press["condition"]["lambda"]
+        press_guard = lighting_press["then"][0]["if"]["condition"]["lambda"]
+        timeout = config["interval"][0]["then"][0]["lambda"]
 
         source = """
 #include <string>
@@ -149,7 +226,12 @@ esp_err_t rtc_gpio_pullup_en(gpio_num_t pin) { pulled_up_pins.push_back(pin); re
 esp_err_t rtc_gpio_deinit(gpio_num_t pin) { restored_pins.push_back(pin); return ESP_OK; }
 uint32_t clock_ms = 0;
 uint32_t millis() { return clock_ms; }
-struct Text { std::string state; bool has_state() { return !state.empty(); } };
+struct Text {
+  std::string state;
+  bool has_state() { return !state.empty(); }
+  void publish_state(const std::string &value) { state = value; }
+};
+struct Script { void stop() {} };
 struct Numeric { float state = 0; bool has_state() { return false; } };
 struct Switch { bool state = false; bool has_state() { return true; } };
 struct Api {
@@ -162,6 +244,8 @@ Numeric remote_battery_voltage_raw;
 Switch remote_volume_acceleration_enabled;
 Switch remote_encoder_press_button, remote_encoder_wake_held;
 Api remote_ha_api;
+Text remote_control_mode;
+Script remote_flush_encoder_turn;
 int sends = 0;
 bool queue_succeeds = true;
 std::string sent_hosts;
@@ -181,6 +265,11 @@ bool send_mute_multi(const std::string &, uint16_t, bool) { ++sends; return queu
         source += f"template<typename ClientInfo> void disconnect(const ClientInfo &client_info) {{ {expand(disconnect)} }}\n"
         source += f"void mute() {{ {expand(mute)} }}\n"
         source += f"void volume(int delta) {{ {expand(volume)} }}\n"
+        source += f"void change_mode() {{ {expand(mode_change)} }}\n"
+        source += f"bool lighting_step(int delta) {{ {expand(lighting_step)} }}\n"
+        source += f"void mode_timeout() {{ {expand(timeout)} }}\n"
+        source += f"bool press_is_lighting() {{ {expand(press_mode)} }}\n"
+        source += f"bool lighting_press() {{ {expand(press_guard)} }}\n"
         source += """
 int main() {
   for (int i = 1; i <= 4; ++i) {
@@ -281,6 +370,39 @@ int main() {
   clock_ms += 100;
   volume(1);
   assert(sends == sends_before_disconnect + 1);
+  remote_pending_encoder_delta = 3;
+  change_mode();
+  assert(remote_brightness_mode_active && remote_control_mode.state == "Lighting");
+  assert(remote_pending_encoder_delta == 0);
+  assert(remote_brightness_mode_until_ms == clock_ms + 30000);
+  assert(press_is_lighting());
+  clock_ms += 100;
+  assert(lighting_press());
+  assert(remote_brightness_mode_until_ms == clock_ms + 30000);
+  clock_ms += 100;
+  assert(lighting_step(2));
+  assert(remote_brightness_step_pending_pct == 12);
+  assert(remote_brightness_mode_until_ms == clock_ms + 30000);
+  const auto previous_deadline = remote_brightness_mode_until_ms;
+  assert(!lighting_step(0));
+  change_mode();
+  assert(!remote_brightness_mode_active && remote_control_mode.state == "Audio");
+  assert(!press_is_lighting());
+  assert(!lighting_step(1));
+  change_mode();
+  remote_pending_encoder_delta = 2;
+  clock_ms += 30000;
+  mode_timeout();
+  assert(!remote_brightness_mode_active && remote_pending_encoder_delta == 0);
+  assert(remote_control_mode.state == "Audio");
+  assert(!lighting_step(1));
+  change_mode();
+  remote_ha_api.connected = false;
+  assert(!lighting_step(1));
+  assert(press_is_lighting() && !lighting_press());
+  clock_ms += 30000;
+  assert(!lighting_press());
+  assert(!press_is_lighting());
 }
 """
         with tempfile.TemporaryDirectory(prefix="spectra-remote-test-") as directory:

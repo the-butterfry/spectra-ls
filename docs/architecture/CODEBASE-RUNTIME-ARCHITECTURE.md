@@ -1,5 +1,5 @@
 <!-- Description: Retroactive architecture and feature documentation for the active Spectra LS ESPHome runtime codebase. -->
-<!-- Version: 2026.12.29.1 -->
+<!-- Version: 2026.12.29.2 -->
 <!-- Last updated: 2026-12-29 -->
 
 # Spectra LS Runtime Architecture (Retroactive Baseline)
@@ -15,6 +15,32 @@ Remote build compatibility (2026-12-29): ESPHome 2026.12 supplies API
 HA client prefix comparison; HA disconnect still invalidates the route even
 with another subscriber connected. No fallback or control-contract change.
 Paired HA compile on ESPHome 2026.12.3 / ESP-IDF 6.1.1 succeeded.
+
+### Remote label lighting (2026-12-29)
+
+`esphome/spectra_ls_remote.yaml` owns gesture/mode state and a persistent
+`text` configuration, **Remote Lighting Label** (default `remote`). Long press
+toggles Audio/Lighting; a short lighting press toggles the group, rotation emits
+signed percentage steps. A 30-second inactivity deadline, explicit long press
+and reboot/wake return to Audio. Transitions clear deferred encoder turns and
+publish **Remote Control Mode**. Lighting never dispatches audio on a failed
+HA action. Existing direct TCP audio route remains component-authoritative.
+
+`packages/spectra_ls_remote.yaml` owns the queued HA lighting script. Each action
+resolves the configured label to available light entities, without area/host
+fallback. Brightness is computed per entity from current reported state and
+clamped independently to 0..255; zero means off, positive steps can wake off
+lights, negative steps do not. Saturated targets do not block others. The script
+waits for reported results before processing another step; timeout is logged.
+Non-dimmable targets retain toggle/pulse support.
+
+Entry pulse snapshots each light's on/off and reported brightness, changes only
+brightness (or switches non-dimmable lights once), waits briefly, then restores
+only targets still reporting the pulse state. Commands are serialized behind
+restoration, and external conflicting state prevents restoration. Color is not
+modified. Unknown off-state brightness presets cannot be recovered; delayed
+reports can leave restoration unconfirmed, explicitly logged rather than
+claimed successful. No transient HA scene or legacy lighting path is retained.
 
 The standalone C6 remote has a separate firmware entry point,
 `esphome/spectra_ls_remote.yaml`. The first correction removes

@@ -1,6 +1,6 @@
 <!-- Description: Practical operations runbooks for docs parity, runtime validation, deployment proof, and rollback readiness. -->
-<!-- Version: 2026.12.13.1 -->
-<!-- Last updated: 2026-12-13 -->
+<!-- Version: 2026.12.29.1 -->
+<!-- Last updated: 2026-12-29 -->
 
 # Operations Runbooks
 
@@ -27,6 +27,38 @@ Need the full install→validate→rollback flow in one page? Use [Complete Oper
 | Runtime change needs proof | Runtime-impacting change runbook |
 | Wiki sync is failing | Wiki sync failed runbook |
 | Bug needs triage routing | Bug intake to execution runbook |
+
+## Remote lighting
+
+1. Apply the HA label `remote` to the **light entities** the remote should control.
+   Device/area labels alone are not expanded; unrelated switches are excluded.
+2. In the remote's HA device configuration, **Remote Lighting Label** accepts
+   another existing label name/ID. It persists across reboot; no firmware rebuild
+   is required when changing membership or the configured label.
+3. Hold the encoder button for about 1.1 seconds and release: enter Lighting.
+   The labelled lights pulse once, then return to their previous on/off and
+   brightness. **Remote Control Mode** reports Lighting.
+4. Turn to adjust each dimmable light relative to its current level. A light at
+   100% does not prevent the others increasing. Downward rotation does not wake
+   off lights; reaching zero turns a light off. Upward rotation can turn it on.
+5. Short press: if any available target is on, turn the group off; otherwise
+   turn it on. Non-dimmable lights support toggle/pulse, not brightness.
+6. Another long press returns to Audio. Thirty seconds without a lighting
+   input also returns to Audio; reboot/deep-sleep wake starts in Audio.
+   Audio rotation and short-press mute are unchanged.
+
+Deploy/reload `packages/spectra_ls_remote.yaml` scripts in HA before uploading
+the matching remote firmware. `script.spectra_ls_remote_lighting` serializes
+pulse, step and toggle actions so a pulse cannot restore over queued knob input.
+The pulse does not change color. If an external controller changes a light during
+the pulse, restoration is skipped rather than overwriting it. Delayed/unconfirmed
+device responses are logged; mode acknowledgment is not proof of player/light
+action. Off-light brightness presets unavailable from HA cannot be reconstructed.
+
+Missing labels or no available light targets create a HA notification and block
+the command. Partially unavailable targets and missing brightness are logged and
+skipped. There is no old room/entity fallback or lighting-to-audio fallthrough.
+HA API action permission must remain enabled for the remote.
 
 ## AppleTV metadata / blank OLED
 

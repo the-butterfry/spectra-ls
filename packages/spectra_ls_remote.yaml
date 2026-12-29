@@ -1,6 +1,6 @@
-# Description: Target-bound control snapshot for the Spectra LS remote.
-# Version: 2026.12.11.1
-# Last updated: 2026-12-11
+# Description: Target-bound audio snapshot and serialized label-based lighting for the Spectra LS remote.
+# Version: 2026.12.29.1
+# Last updated: 2026-12-29
 # PARITY DIRECTIVE: Review remote control contracts against component routing and version metadata.
 
 template:
@@ -33,3 +33,223 @@ template:
           {% else %}
             unavailable
           {% endif %}
+
+script:
+  spectra_ls_remote_lighting:
+    alias: "Spectra LS Remote: Label lighting"
+    description: Relative per-light brightness, group toggle and one state-preserving entry pulse.
+    mode: queued
+    max: 20
+    max_exceeded: warning
+    fields:
+      label:
+        required: true
+        selector:
+          text:
+      operation:
+        required: true
+        selector:
+          select:
+            options: [step, toggle, pulse]
+      step_pct:
+        default: 0
+        selector:
+          number:
+            min: -100
+            max: 100
+    sequence:
+      - variables:
+          resolved_label: "{{ label_id(label | default('', true) | trim) }}"
+          targets: >-
+            {{ label_entities(resolved_label) | select('match', '^light[.]')
+               | unique | list if resolved_label else [] }}
+          available_targets: >-
+            {{ targets | reject('is_state', 'unavailable') | reject('is_state', 'unknown') | list }}
+          step: "{{ step_pct | default(0) | int(0) }}"
+      - if:
+          - condition: template
+            value_template: >-
+              {{ operation not in ['step', 'toggle', 'pulse'] or not available_targets
+                 or (operation == 'step' and (step == 0 or step | abs > 100)) }}
+        then:
+          - service: persistent_notification.create
+            data:
+              notification_id: spectra_ls_remote_lighting
+              title: Spectra remote lighting blocked
+              message: "No available labelled lights or invalid action. Label: {{ label | default('') }}; operation: {{ operation }}."
+          - stop: Invalid lighting action or no available labelled lights
+            error: true
+      - if:
+          - condition: template
+            value_template: "{{ available_targets | count != targets | count }}"
+        then:
+          - service: system_log.write
+            data:
+              level: warning
+              message: "Spectra remote skipped unavailable lights for label {{ label }}."
+      - choose:
+          - conditions: "{{ operation == 'toggle' }}"
+            sequence:
+              - variables:
+                  turn_off_group: "{{ available_targets | select('is_state', 'on') | list | count > 0 }}"
+              - if:
+                  - condition: template
+                    value_template: "{{ turn_off_group }}"
+                then:
+                  - service: light.turn_off
+                    target:
+                      entity_id: "{{ available_targets }}"
+                else:
+                  - service: light.turn_on
+                    target:
+                      entity_id: "{{ available_targets }}"
+              - wait_template: >-
+                  {{ available_targets | select('is_state', 'off' if turn_off_group else 'on')
+                     | list | count == available_targets | count }}
+                timeout: "00:00:02"
+                continue_on_timeout: true
+              - if:
+                  - condition: template
+                    value_template: "{{ not wait.completed }}"
+                then:
+                  - service: system_log.write
+                    data:
+                      level: warning
+                      message: "Spectra remote lighting toggle response timed out for label {{ label }}."
+        default:
+          - variables:
+              plan: >-
+                {% set ns = namespace(items=[]) %}
+                {% for entity in available_targets %}
+                  {% set on = is_state(entity, 'on') %}
+                  {% set brightness = state_attr(entity, 'brightness') %}
+                  {% set modes = state_attr(entity, 'supported_color_modes') | default([], true) %}
+                  {% set dimmable = modes | reject('eq', 'onoff') | list | count > 0 %}
+                  {% if operation == 'pulse' %}
+                    {% set desired = ([1, brightness - 51] | max if brightness >= 64 else brightness + 26)
+                        if on and brightness is number else 26 %}
+                    {% set ns.items = ns.items + [dict(entity=entity, original_on=on,
+                        original_brightness=brightness, on=(true if dimmable else not on),
+                        brightness=(desired if dimmable else none))] %}
+                  {% elif dimmable and (not on or brightness is number) and (on or step > 0) %}
+                    {% set current = brightness | int if on else 0 %}
+                    {% set desired = [255, [0, current + (step * 255 / 100) | round | int] | max] | min %}
+                    {% if desired != current %}
+                      {% set ns.items = ns.items + [dict(entity=entity, on=desired > 0, brightness=desired)] %}
+                    {% endif %}
+                  {% elif operation == 'step' and on and dimmable %}
+                    {% set ns.items = ns.items + [dict(entity=entity, invalid=true)] %}
+                  {% endif %}
+                {% endfor %}
+                {{ ns.items }}
+          - repeat:
+              for_each: "{{ plan }}"
+              sequence:
+                - choose:
+                    - conditions: "{{ repeat.item.invalid | default(false) }}"
+                      sequence:
+                        - service: system_log.write
+                          data:
+                            level: warning
+                            message: "Spectra remote cannot adjust {{ repeat.item.entity }}: brightness missing."
+                    - conditions: "{{ not repeat.item.on }}"
+                      sequence:
+                        - service: light.turn_off
+                          target:
+                            entity_id: "{{ repeat.item.entity }}"
+                    - conditions: "{{ repeat.item.brightness is number }}"
+                      sequence:
+                        - service: light.turn_on
+                          target:
+                            entity_id: "{{ repeat.item.entity }}"
+                          data:
+                            brightness: "{{ repeat.item.brightness }}"
+                            transition: 0
+                  default:
+                    - service: light.turn_on
+                      target:
+                        entity_id: "{{ repeat.item.entity }}"
+          - wait_template: >-
+              {% set ns = namespace(ready=true) %}
+              {% for item in plan if not item.invalid | default(false) %}
+                {% if not is_state(item.entity, 'on' if item.on else 'off')
+                      or (item.on and item.brightness is number
+                          and (state_attr(item.entity, 'brightness') | int(-1000) - item.brightness) | abs > 2) %}
+                  {% set ns.ready = false %}
+                {% endif %}
+              {% endfor %}
+              {{ ns.ready }}
+            timeout: "00:00:02"
+            continue_on_timeout: true
+          - if:
+              - condition: template
+                value_template: "{{ not wait.completed }}"
+            then:
+              - service: system_log.write
+                data:
+                  level: warning
+                  message: "Spectra remote lighting {{ operation }} response timed out for label {{ label }}."
+          - if:
+              - condition: template
+                value_template: "{{ operation == 'pulse' }}"
+            then:
+              - delay:
+                  milliseconds: 300
+              - repeat:
+                  for_each: "{{ plan }}"
+                  sequence:
+                    - if:
+                        - condition: template
+                          value_template: >-
+                            {{ is_state(repeat.item.entity, 'on' if repeat.item.on else 'off')
+                               and (not repeat.item.on or repeat.item.brightness is not number
+                                    or (state_attr(repeat.item.entity, 'brightness') | int(-1000)
+                                        - repeat.item.brightness) | abs <= 2) }}
+                      then:
+                        - if:
+                            - condition: template
+                              value_template: "{{ repeat.item.original_on }}"
+                          then:
+                            - if:
+                                - condition: template
+                                  value_template: "{{ repeat.item.original_brightness is number }}"
+                              then:
+                                - service: light.turn_on
+                                  target:
+                                    entity_id: "{{ repeat.item.entity }}"
+                                  data:
+                                    brightness: "{{ repeat.item.original_brightness }}"
+                                    transition: 0
+                              else:
+                                - service: light.turn_on
+                                  target:
+                                    entity_id: "{{ repeat.item.entity }}"
+                          else:
+                            - service: light.turn_off
+                              target:
+                                entity_id: "{{ repeat.item.entity }}"
+                      else:
+                        - service: system_log.write
+                          data:
+                            level: warning
+                            message: "Spectra remote pulse restore skipped for {{ repeat.item.entity }}: state changed or response missing."
+              - wait_template: >-
+                  {% set ns = namespace(ready=true) %}
+                  {% for item in plan %}
+                    {% if not is_state(item.entity, 'on' if item.original_on else 'off')
+                          or (item.original_on and item.original_brightness is number
+                              and (state_attr(item.entity, 'brightness') | int(-1000) - item.original_brightness) | abs > 2) %}
+                      {% set ns.ready = false %}
+                    {% endif %}
+                  {% endfor %}
+                  {{ ns.ready }}
+                timeout: "00:00:02"
+                continue_on_timeout: true
+              - if:
+                  - condition: template
+                    value_template: "{{ not wait.completed }}"
+                then:
+                  - service: system_log.write
+                    data:
+                      level: warning
+                      message: "Spectra remote pulse restoration unconfirmed for label {{ label }}."

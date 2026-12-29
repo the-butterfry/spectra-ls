@@ -1,10 +1,32 @@
 <!-- Description: Engineering rigor baseline for custom-component migration decisions, contract inventory, and explicit tough-spot tracking. -->
-<!-- Version: 2026.12.13.1 -->
-<!-- Last updated: 2026-12-13 -->
+<!-- Version: 2026.12.29.1 -->
+<!-- Last updated: 2026-12-29 -->
 
 # NOTES — Engineering Rigor Baseline
 
 ## Intent (non-negotiable)
+
+### Remote label-lighting inventory (2026-12-29)
+
+- Firmware contracts: `remote_brightness_mode_active`, 30-second deadline,
+  pending encoder delta, **Remote Control Mode**, **Remote Lighting Label**.
+  Audio continues to use the existing component target-bound route packet.
+- HA contract: `script.spectra_ls_remote_lighting` takes label, operation and
+  signed step. Light-entity labels are resolved on every action; no static
+  room/entity fallback. All four live `remote` label members are dimmable;
+  only two advertise native flash, so use a serialized brightness pulse.
+- Medium race risk: pulse restoration versus subsequent knob/external input.
+  One queued script owns all remote lighting actions; restore only unchanged
+  pulse targets and wait for state updates. High parser/response risk: malformed
+  action/empty label blocks with notification; missing brightness/unavailable
+  targets and delayed reports log warnings, never fabricate success.
+- Per-light saturation is independent. Off negative steps stay off; positive
+  steps may wake them. Off-state brightness presets not exposed by HA are
+  unknown and cannot be promised restored. Mode transitions clear pending
+  turns; no failed lighting command falls back to audio.
+- Runtime remote/HA implemented; component routing checked unchanged, release
+  unchanged. P1 audio authority unchanged; P2 label/actions tested; P3 TCP audio
+  retained. Build/OTA and live pulse/step evidence required separately.
 
 ### Stale-paused OLED incident (2026-12-13)
 

@@ -1,5 +1,5 @@
 # Description: Standalone ESPHome config for Spectra LS Remote tabletop control box (encoder and battery telemetry).
-# Version: 2026.12.29.1
+# Version: 2026.12.29.2
 # Last updated: 2026-12-29
 # PARITY DIRECTIVE: Review remote behavior and control contracts against the component and version metadata in the same slice.
 # Notes:
@@ -41,12 +41,9 @@ substitutions:
   remote_encoder_direction_multiplier: "-1"
   remote_encoder_long_press_ms: "1100"
   remote_encoder_short_press_max_ms: "1099"
-  remote_brightness_mode_timeout_ms: "15000"
+  remote_brightness_mode_timeout_ms: "30000"
   remote_brightness_step_pct: "6"
   remote_brightness_step_cooldown_ms: "60"
-  remote_brightness_default_pct: "50"
-  remote_brightness_fixed_room_area_id: living_room
-  remote_living_room_light_entity: light.living_room_lights
   remote_direct_transport_enabled: "true"
 
   # Battery model
@@ -248,22 +245,6 @@ globals:
     type: int
     restore_value: no
     initial_value: "0"
-  - id: remote_brightness_level_pct
-    type: int
-    restore_value: yes
-    initial_value: "${remote_brightness_default_pct}"
-  - id: remote_brightness_target_mode_pending
-    type: int
-    restore_value: no
-    initial_value: "0"
-  - id: remote_brightness_target_entity_pending
-    type: std::string
-    restore_value: no
-    initial_value: '""'
-  - id: remote_brightness_target_area_pending
-    type: std::string
-    restore_value: no
-    initial_value: '""'
   - id: remote_battery_voltage_last_v
     type: float
     restore_value: no
@@ -313,7 +294,26 @@ globals:
     restore_value: no
     initial_value: "false"
 
+text:
+  - platform: template
+    name: "Remote Lighting Label"
+    id: remote_lighting_label
+    entity_category: config
+    mode: text
+    optimistic: true
+    restore_value: true
+    initial_value: "remote"
+    min_length: 1
+    max_length: 100
+
 text_sensor:
+  - platform: template
+    name: "Remote Control Mode"
+    id: remote_control_mode
+    icon: mdi:knob
+    update_interval: 1s
+    lambda: |-
+      return id(remote_brightness_mode_active) ? "Lighting" : "Audio";
   - platform: template
     name: "Remote TCP Queue Status"
     entity_category: diagnostic
@@ -843,6 +843,9 @@ script:
               if (!active && id(remote_brightness_mode_active)) {
                 id(remote_brightness_mode_active) = false;
                 id(remote_brightness_mode_until_ms) = 0;
+                id(remote_control_mode).publish_state("Audio");
+                // Discard the boundary turn rather than unexpectedly adjusting volume.
+                return true;
               }
               return active;
           then:
@@ -850,8 +853,6 @@ script:
                 id: remote_brightness_adjust_guarded
                 delta: !lambda |-
                   return delta;
-            - lambda: |-
-                id(remote_brightness_mode_until_ms) = millis() + (uint32_t) ${remote_brightness_mode_timeout_ms};
           else:
             - if:
                 condition:
@@ -886,30 +887,78 @@ script:
   - id: remote_emit_encoder_press
     mode: restart
     then:
+      - script.execute: remote_note_input
       - lambda: |-
           id(remote_last_encoder_interaction_ms) = millis();
       - if:
           condition:
             lambda: |-
-              return ${remote_direct_transport_enabled};
+              return id(remote_brightness_mode_active);
           then:
-            - script.execute: remote_mute_guarded
+            - if:
+                condition:
+                  lambda: |-
+                    const uint32_t now = millis();
+                    if (id(remote_brightness_mode_until_ms) <= now) {
+                      id(remote_brightness_mode_active) = false;
+                      id(remote_brightness_mode_until_ms) = 0;
+                      id(remote_control_mode).publish_state("Audio");
+                      return false;
+                    }
+                    id(remote_brightness_mode_until_ms) = now + (uint32_t) ${remote_brightness_mode_timeout_ms};
+                    if (!id(remote_ha_api).is_connected_with_state_subscription()) {
+                      ESP_LOGW("remote", "lighting toggle blocked: HA disconnected");
+                      return false;
+                    }
+                    return true;
+                then:
+                  - homeassistant.action:
+                      action: script.spectra_ls_remote_lighting
+                      data:
+                        operation: toggle
+                        label: !lambda 'return id(remote_lighting_label).state;'
+          else:
+            - if:
+                condition:
+                  lambda: 'return ${remote_direct_transport_enabled};'
+                then:
+                  - script.execute: remote_mute_guarded
 
   - id: remote_emit_encoder_long_press
     mode: restart
     then:
+      - script.execute: remote_note_input
+      - script.stop: remote_flush_encoder_turn
       - lambda: |-
           const uint32_t now = millis();
+          id(remote_pending_encoder_delta) = 0;
           id(remote_last_encoder_interaction_ms) = now;
           if (id(remote_brightness_mode_active)) {
             id(remote_brightness_mode_active) = false;
             id(remote_brightness_mode_until_ms) = 0;
+            id(remote_control_mode).publish_state("Audio");
             ESP_LOGW("remote", "brightness mode OFF (long press)");
             return;
           }
           id(remote_brightness_mode_active) = true;
           id(remote_brightness_mode_until_ms) = now + (uint32_t) ${remote_brightness_mode_timeout_ms};
+          id(remote_control_mode).publish_state("Lighting");
           ESP_LOGW("remote", "brightness mode ON for %ums", (unsigned) ((uint32_t) ${remote_brightness_mode_timeout_ms}));
+      - if:
+          condition:
+            lambda: |-
+              if (!id(remote_brightness_mode_active)) return false;
+              if (!id(remote_ha_api).is_connected_with_state_subscription()) {
+                ESP_LOGW("remote", "lighting pulse blocked: HA disconnected");
+                return false;
+              }
+              return true;
+          then:
+            - homeassistant.action:
+                action: script.spectra_ls_remote_lighting
+                data:
+                  operation: pulse
+                  label: !lambda 'return id(remote_lighting_label).state;'
 
   - id: remote_brightness_adjust_guarded
     mode: queued
@@ -921,15 +970,18 @@ script:
           condition:
             lambda: |-
               const uint32_t now = millis();
-              if (!id(remote_brightness_mode_active) || id(remote_brightness_mode_until_ms) <= now) {
+              if (!id(remote_brightness_mode_active)) return false;
+              if (id(remote_brightness_mode_until_ms) <= now) {
                 id(remote_brightness_mode_active) = false;
                 id(remote_brightness_mode_until_ms) = 0;
+                id(remote_control_mode).publish_state("Audio");
                 return false;
               }
+              id(remote_brightness_mode_until_ms) = now + (uint32_t) ${remote_brightness_mode_timeout_ms};
               if ((now - id(remote_last_brightness_step_ms)) < (uint32_t) ${remote_brightness_step_cooldown_ms}) {
                 return false;
               }
-              if (!id(remote_ha_api).is_connected()) {
+              if (!id(remote_ha_api).is_connected_with_state_subscription()) {
                 ESP_LOGW("remote", "brightness adjust blocked: HA API disconnected");
                 return false;
               }
@@ -946,56 +998,16 @@ script:
               if (step > 100) step = 100;
               if (sign < 0) step = -step;
 
-              auto to_lower = [](std::string value) {
-                for (auto &c : value) c = (char) ::tolower(c);
-                return value;
-              };
-              auto is_unresolved = [&](const std::string &value) {
-                const std::string low = to_lower(value);
-                return (low.empty() || low == "unknown" || low == "unavailable" || low == "none" || low == "null");
-              };
-
-              const std::string fixed_area = std::string("${remote_brightness_fixed_room_area_id}");
-              const bool has_fixed_area = !is_unresolved(fixed_area);
-
-              id(remote_brightness_target_mode_pending) = has_fixed_area ? 2 : 1;
-              id(remote_brightness_target_entity_pending) = std::string("${remote_living_room_light_entity}");
-              id(remote_brightness_target_area_pending) = has_fixed_area ? fixed_area : std::string("");
-
               id(remote_brightness_step_pending_pct) = step;
-              int next_pct = id(remote_brightness_level_pct) + step;
-              if (next_pct < 1) next_pct = 1;
-              if (next_pct > 100) next_pct = 100;
-              id(remote_brightness_level_pct) = next_pct;
               id(remote_last_brightness_step_ms) = now;
-              id(remote_brightness_mode_until_ms) = now + (uint32_t) ${remote_brightness_mode_timeout_ms};
-              if (id(remote_brightness_target_mode_pending) == 2) {
-                ESP_LOGW("remote", "brightness step pct=%d target_pct=%d route=area area_id='%s' scope=always_living_room", step, id(remote_brightness_level_pct), id(remote_brightness_target_area_pending).c_str());
-              } else {
-                ESP_LOGW("remote", "brightness step pct=%d target_pct=%d route=entity entity_id='%s' scope=always_living_room", step, id(remote_brightness_level_pct), id(remote_brightness_target_entity_pending).c_str());
-              }
               return true;
           then:
-            - if:
-                condition:
-                  lambda: |-
-                    return id(remote_brightness_target_mode_pending) == 2;
-                then:
-                  - homeassistant.action:
-                      action: light.turn_on
-                      data:
-                        area_id: !lambda |-
-                          return id(remote_brightness_target_area_pending);
-                        brightness_pct: !lambda |-
-                          return id(remote_brightness_level_pct);
-                else:
-                  - homeassistant.action:
-                      action: light.turn_on
-                      data:
-                        entity_id: !lambda |-
-                          return id(remote_brightness_target_entity_pending);
-                        brightness_pct: !lambda |-
-                          return id(remote_brightness_level_pct);
+            - homeassistant.action:
+                action: script.spectra_ls_remote_lighting
+                data:
+                  operation: step
+                  label: !lambda 'return id(remote_lighting_label).state;'
+                  step_pct: !lambda 'return id(remote_brightness_step_pending_pct);'
 
   - id: remote_volume_up_guarded
     mode: queued
@@ -1091,6 +1103,9 @@ interval:
           if (id(remote_brightness_mode_active) && id(remote_brightness_mode_until_ms) <= now) {
             id(remote_brightness_mode_active) = false;
             id(remote_brightness_mode_until_ms) = 0;
+            id(remote_pending_encoder_delta) = 0;
+            id(remote_flush_encoder_turn).stop();
+            id(remote_control_mode).publish_state("Audio");
             ESP_LOGW("remote", "brightness mode OFF (timeout)");
           }
 

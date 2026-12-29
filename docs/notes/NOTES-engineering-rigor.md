@@ -1,5 +1,5 @@
 <!-- Description: Engineering rigor baseline for custom-component migration decisions, contract inventory, and explicit tough-spot tracking. -->
-<!-- Version: 2026.12.29.3 -->
+<!-- Version: 2026.12.29.4 -->
 <!-- Last updated: 2026-12-29 -->
 
 # NOTES — Engineering Rigor Baseline
@@ -10,7 +10,7 @@
 
 - Rapid input evidence: per-step whole-group report waits filled the HA queue.
   Mitigate with fixed-window 250ms firmware batching and no ordinary step
-  report barrier. Pulse/toggle remain serialized; never enlarge the queue to
+  report barrier. Step/toggle remain serialized; never enlarge the queue to
   hide lag. Relative actions depend on HA's currently reported per-light
   brightness; very delayed integration state remains an explicit limitation.
   One response-aware firmware dispatcher waits for HA action acknowledgment
@@ -21,20 +21,19 @@
   Audio continues to use the existing component target-bound route packet.
 - HA contract: `script.spectra_ls_remote_lighting` takes label, operation and
   signed step. Light-entity labels are resolved on every action; no static
-  room/entity fallback. All four live `remote` label members are dimmable;
-  only two advertise native flash, so use a serialized brightness pulse.
-- Medium race risk: pulse restoration versus subsequent knob/external input.
-  One queued script owns all remote lighting actions; restore only unchanged
-  pulse targets and wait for state updates. High parser/response risk: malformed
+  room/entity fallback. Entry pulse and restoration are removed: selecting
+  Lighting must not dispatch any light action; only step/toggle are accepted.
+- Pulse-restoration race eliminated by removing the effect, not another guard.
+  One queued script owns all remote lighting actions. High parser/response risk: malformed
   action/empty label blocks with notification; missing brightness/unavailable
   targets and delayed reports log warnings, never fabricate success.
 - Per-light saturation is independent. Off negative steps stay off; positive
-  steps may wake them. Off-state brightness presets not exposed by HA are
-  unknown and cannot be promised restored. Mode transitions clear pending
+  steps may wake them. Mode transitions clear pending
   turns; no failed lighting command falls back to audio.
 - Runtime remote/HA implemented; component routing checked unchanged, release
   unchanged. P1 audio authority unchanged; P2 label/actions tested; P3 TCP audio
-  retained. Build/OTA and live pulse/step evidence required separately.
+  retained. Remote/package metadata advance; component release unchanged.
+  Build/OTA and physical gesture evidence remain separate.
 
 ### Stale-paused OLED incident (2026-12-13)
 

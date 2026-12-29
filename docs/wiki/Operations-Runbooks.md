@@ -1,5 +1,5 @@
 <!-- Description: Practical operations runbooks for docs parity, runtime validation, deployment proof, and rollback readiness. -->
-<!-- Version: 2026.12.29.4 -->
+<!-- Version: 2026.12.29.5 -->
 <!-- Last updated: 2026-12-29 -->
 
 # Operations Runbooks
@@ -40,8 +40,7 @@ remain immediate. Only these status tags enable INFO; other logging stays WARN.
    another existing label name/ID. It persists across reboot; no firmware rebuild
    is required when changing membership or the configured label.
 3. Hold the encoder button for about 1.1 seconds and release: enter Lighting.
-   The labelled lights pulse once, then return to their previous on/off and
-   brightness. **Remote Control Mode** reports Lighting.
+   The lights do not blink or change. **Remote Control Mode** reports Lighting.
 4. Turn to adjust each dimmable light relative to its current level. A light at
    100% does not prevent the others increasing. Downward rotation does not wake
    off lights; reaching zero turns a light off. Upward rotation can turn it on.
@@ -50,18 +49,16 @@ remain immediate. Only these status tags enable INFO; other logging stays WARN.
    While HA is processing an action, further turns are combined within the
    remote's bounded detent budget and sent after its acknowledgment.
 5. Short press: if any available target is on, turn the group off; otherwise
-   turn it on. Non-dimmable lights support toggle/pulse, not brightness.
+   turn it on. Non-dimmable lights support toggle, not brightness.
 6. Another long press returns to Audio. Thirty seconds without a lighting
    input also returns to Audio; reboot/deep-sleep wake starts in Audio.
    Audio rotation and short-press mute are unchanged.
 
 Deploy/reload `packages/spectra_ls_remote.yaml` scripts in HA before uploading
 the matching remote firmware. `script.spectra_ls_remote_lighting` serializes
-pulse, step and toggle actions so a pulse cannot restore over queued knob input.
-The pulse does not change color. If an external controller changes a light during
-the pulse, restoration is skipped rather than overwriting it. Delayed/unconfirmed
-device responses are logged; mode acknowledgment is not proof of player/light
-action. Off-light brightness presets unavailable from HA cannot be reconstructed.
+step and toggle actions. The former entry pulse and restoration behavior are
+removed. Delayed/unconfirmed toggle responses are logged; mode acknowledgment
+is not proof of player/light action.
 
 Missing labels or no available light targets create a HA notification and block
 the command. Partially unavailable targets and missing brightness are logged and

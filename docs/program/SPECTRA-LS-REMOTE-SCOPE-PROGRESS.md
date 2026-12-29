@@ -1,5 +1,5 @@
 <!-- Description: Scope, progress tracking, and execution baseline for the Spectra LS Remote standalone ESPHome project. -->
-<!-- Version: 2026.12.29.2 -->
+<!-- Version: 2026.12.29.3 -->
 <!-- Last updated: 2026-12-29 -->
 
 # Spectra LS Remote — Scope and Progress
@@ -7,8 +7,9 @@
 ## Current Audio / Lighting controls
 
 The C6/Wi-Fi remote now adds configurable HA entity-label lighting (default
-`remote`), independent relative brightness, short-press group toggle and one
-entry pulse. Long press switches modes in either direction; Lighting returns
+`remote`), independent relative brightness and short-press group toggle.
+Long press switches modes without changing lights; the entry pulse and its HA
+restoration logic are removed. Lighting returns
 to Audio after 30 seconds without lighting input and wake starts in Audio.
 Audio retains volume/mute on the component target-bound route. The fixed-room
 lighting route and absolute brightness cache are retired.
@@ -16,9 +17,10 @@ See [operator instructions](../wiki/Operations-Runbooks.md#remote-lighting).
 Runtime remote + HA package implemented; component routing checked unchanged,
 release version unchanged. Build/OTA and physical verification remain separate.
 The feature is compiled on paired HA ESPHome 2026.12.3 and uploaded. Live HA
-pulse, relative saturation and group toggle checks passed. Response-aware
+relative saturation and group toggle checks passed. Response-aware
 dispatch and bounded 250ms batches keep the observed post-upload queue at 0–1.
 See changelog for exact jobs and the physical-verification evidence boundary.
+The no-blink revision requires its own paired build/OTA evidence.
 
 > Historical plan: the sections below describe the earlier S3/BLE/play-pause
 > proposal, not the current ESP32-C6/Wi-Fi remote. The active source is

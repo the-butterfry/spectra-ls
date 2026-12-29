@@ -1,8 +1,15 @@
 <!-- Description: Specification and phased roadmap for the Spectra LS custom Home Assistant component developed in parallel with existing runtime. -->
-<!-- Version: 2026.12.29.6 -->
+<!-- Version: 2026.12.29.7 -->
 <!-- Last updated: 2026-12-29 -->
 
 # Spectra LS Custom Component — Specification + Roadmap
+
+Remote lighting Plan Delta: remove entry blink/pulse and HA restoration logic.
+Mode selection changes status only. Runtime remote/package implemented;
+component implemented through existing unchanged audio authority, release
+unchanged; runtime/package metadata advance. P1 source unchanged; P2 label
+step/toggle parity retained; P3 TCP Audio unchanged. Earlier pulse evidence
+below records the previous feature, not current behavior.
 
 Remote logging correction: mode status every 10s, computed SoC percentage every
 25s, tag-specific INFO only. Runtime implemented; component checked unchanged,
@@ -16,12 +23,12 @@ passed; paired HA build/OTA succeeded, post-upload queue observed 0–1.
 
 Remote lighting feature (2026-12-29): firmware mode/gesture intents call a
 queued HA script resolving a configurable light-entity label. Per-light relative
-brightness replaces the hardcoded absolute cache; group toggle, entry pulse,
+brightness replaces the hardcoded absolute cache; group toggle,
 30-second idle timeout and explicit Audio return share the same lane. Runtime
 implemented; component audio routing checked unchanged, release unchanged.
 P1 source unchanged; P2 action/label parity requires tests; P3 TCP audio retained.
 Rapid-turn Plan Delta: batch lighting turns over fixed 250ms windows and remove
-ordinary step report barriers; pulse/toggle remain serialized. This addresses
+ordinary step report barriers; step/toggle remain serialized. This addresses
 the observed full HA queue, not by enlarging it. Component contracts unchanged.
 
 Remote ESPHome 2026.12 build correction (2026-12-29): adapt `StringRef` before

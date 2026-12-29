@@ -1,5 +1,5 @@
 # Description: Standalone ESPHome config for Spectra LS Remote tabletop control box (encoder and battery telemetry).
-# Version: 2026.12.29.5
+# Version: 2026.12.29.6
 # Last updated: 2026-12-29
 # PARITY DIRECTIVE: Review remote behavior and control contracts against the component and version metadata in the same slice.
 # Notes:
@@ -974,20 +974,6 @@ script:
           id(remote_brightness_mode_active) = true;
           id(remote_brightness_mode_until_ms) = now + (uint32_t) ${remote_brightness_mode_timeout_ms};
           id(remote_control_mode).publish_state("Lighting");
-      - if:
-          condition:
-            lambda: |-
-              if (!id(remote_brightness_mode_active)) return false;
-              if (!id(remote_ha_api).is_connected_with_state_subscription()) {
-                ESP_LOGW("remote", "lighting pulse blocked: HA disconnected");
-                return false;
-              }
-              return true;
-          then:
-            - script.execute:
-                id: remote_lighting_request
-                operation: pulse
-                step_pct: 0
 
   - id: remote_brightness_adjust_guarded
     mode: queued

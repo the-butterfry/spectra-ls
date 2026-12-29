@@ -1,5 +1,5 @@
 <!-- Description: End-user overview for the Spectra L/S Home Assistant + ESPHome system. -->
-<!-- Version: 2026.12.29.3 -->
+<!-- Version: 2026.12.29.4 -->
 <!-- Last updated: 2026-12-29 -->
 
 # Spectra L/S
@@ -44,7 +44,7 @@ Its HA disconnect guard now builds with ESPHome 2026.12.3 without changing contr
 Remote long press switches Audio/Lighting; in Lighting, rotation adjusts each
 labelled light's brightness and short press toggles the group. Lighting returns
 to Audio after 30 seconds of inactivity. Configure **Remote Lighting Label** in
-HA (default `remote`); entering Lighting gives one brief pulse.
+HA (default `remote`); entering Lighting does not blink or change the lights.
 See [remote lighting operation](docs/wiki/Operations-Runbooks.md#remote-lighting).
 Remote logs show mode every 10 seconds and battery SoC every 25 seconds.
 

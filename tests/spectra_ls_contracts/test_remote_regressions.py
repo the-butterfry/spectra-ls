@@ -1,5 +1,5 @@
 # Description: Exercise remote sleep and guarded actions from the ESPHome YAML.
-# Version: 2026.12.29.4
+# Version: 2026.12.29.5
 # Last updated: 2026-12-29
 
 import ast
@@ -60,7 +60,7 @@ class RemoteRegressionTests(unittest.TestCase):
         self.assertFalse(down["light.low"]["on"])
         self.assertNotIn("light.off", down)
 
-    def test_lighting_label_scope_and_pulse_restore_guard(self):
+    def test_lighting_label_scope_and_removed_pulse_rejected(self):
         sequence = yaml.safe_load((ROOT / "packages/spectra_ls_remote.yaml").read_text())[
             "script"]["spectra_ls_remote_lighting"]["sequence"]
         env = NativeEnvironment()
@@ -80,20 +80,10 @@ class RemoteRegressionTests(unittest.TestCase):
             resolved_label=None), [])
         self.assertEqual(env.from_string(sequence[0]["variables"]["available_targets"]).render(
             targets=list(state)), ["light.a", "light.b"])
-        template = sequence[3]["default"][0]["variables"]["plan"]
-        rendered = env.from_string(template).render(
-            available_targets=["light.a", "light.b"], operation="pulse", step=0)
-        plan = ast.literal_eval(rendered.strip()) if isinstance(rendered, str) else rendered
-        self.assertEqual(plan[0]["original_brightness"], 100)
-        self.assertEqual(plan[0]["brightness"], 49)
-        self.assertFalse(plan[1]["original_on"])
-        guard = sequence[3]["default"][4]["then"][1]["repeat"]["sequence"][0]["if"][0]["value_template"]
-        brightness["light.a"] = 49
-        self.assertTrue(env.from_string(guard).render(repeat={"item": plan[0]}))
-        brightness["light.a"] = 180
-        self.assertFalse(env.from_string(guard).render(repeat={"item": plan[0]}))
-        state["light.a"] = "off"
-        self.assertFalse(env.from_string(guard).render(repeat={"item": plan[0]}))
+        guard = env.from_string(sequence[1]["if"][0]["value_template"])
+        for operation, blocked in (("pulse", True), ("step", False), ("toggle", False)):
+            self.assertEqual(guard.render(
+                available_targets=["light.a", "light.b"], operation=operation, step=6), blocked)
 
     def test_control_packet_is_target_bound(self):
         config = yaml.safe_load((ROOT / "packages/spectra_ls_remote.yaml").read_text())
@@ -181,6 +171,11 @@ class RemoteRegressionTests(unittest.TestCase):
         sleep = config["interval"][1]["then"][0]["if"]["condition"]["lambda"]
         wake_pins = config["interval"][1]["then"][0]["if"]["then"][0]["if"]["condition"]["lambda"]
         scripts = {item["id"]: item for item in config["script"]}
+        # Mode selection must not enqueue any light action, including an entry pulse.
+        self.assertEqual(
+            [list(action) for action in scripts["remote_emit_encoder_long_press"]["then"]],
+            [["script.execute"], ["script.stop"], ["script.stop"], ["lambda"]],
+        )
         mute = scripts["remote_mute_guarded"]["then"][1]["lambda"]
         volume = scripts["remote_volume_adjust_guarded"]["then"][1]["lambda"]
         packet = next(

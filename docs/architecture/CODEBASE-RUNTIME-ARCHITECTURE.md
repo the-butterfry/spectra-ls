@@ -1,5 +1,5 @@
 <!-- Description: Retroactive architecture and feature documentation for the active Spectra LS ESPHome runtime codebase. -->
-<!-- Version: 2026.12.29.5 -->
+<!-- Version: 2026.12.29.6 -->
 <!-- Last updated: 2026-12-29 -->
 
 # Spectra LS Runtime Architecture (Retroactive Baseline)
@@ -40,21 +40,18 @@ batches lighting turns in fixed 250ms windows with the existing bounded detent
 budget. Ordinary steps do not await whole-group telemetry: each queued execution
 uses HA's currently reported per-light state. This avoids a growing command
 backlog behind a slow light; very delayed integration state can still affect
-relative increments. Pulse and toggle retain explicit report barriers.
+relative increments. Group toggle retains its explicit report barrier.
 One response-aware firmware lighting dispatcher waits for HA action success/error;
 turns accumulate within the existing bounded budget while it is busy and flush
-after acknowledgment. Pulse/toggle share this dispatcher; errors are logged.
+after acknowledgment. Steps and toggles share this dispatcher; errors are logged.
 Raw lighting interaction refreshes the idle deadline even while HA is busy.
 An HA action response is not physical lamp acknowledgment.
-Non-dimmable targets retain toggle/pulse support.
+Non-dimmable targets retain toggle support.
 
-Entry pulse snapshots each light's on/off and reported brightness, changes only
-brightness (or switches non-dimmable lights once), waits briefly, then restores
-only targets still reporting the pulse state. Commands are serialized behind
-restoration, and external conflicting state prevents restoration. Color is not
-modified. Unknown off-state brightness presets cannot be recovered; delayed
-reports can leave restoration unconfirmed, explicitly logged rather than
-claimed successful. No transient HA scene or legacy lighting path is retained.
+Mode selection only publishes Audio/Lighting status; it sends no light action.
+The former entry pulse and HA restoration logic are removed. The HA script
+accepts only step/toggle operations; removed operations fail explicitly.
+No transient HA scene or legacy lighting path is retained.
 
 The standalone C6 remote has a separate firmware entry point,
 `esphome/spectra_ls_remote.yaml`. The first correction removes

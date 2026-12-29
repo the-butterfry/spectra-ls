@@ -1,8 +1,15 @@
 <!-- Description: v-next implementation notes for Spectra LS System hardware-first control plan and migration policy. -->
-<!-- Version: 2026.12.29.6 -->
+<!-- Version: 2026.12.29.7 -->
 <!-- Last updated: 2026-12-29 -->
 
 # v-next NOTES — Hardware-First Control Plan (Implementation Guide)
+
+Remote lighting Plan Delta: remove the entry pulse and HA pulse/restoration
+operation. Mode selection publishes status without changing lights. Runtime
+remote/package implemented; component audio authority checked unchanged,
+component release unchanged; runtime/package versions advance. P1 source
+unchanged; P2 label step/toggle parity retained; P3 direct TCP Audio unchanged.
+Earlier pulse validation below is historical, not current behavior.
 
 Remote diagnostics correction: 10s mode logs and 25s computed SoC logs with
 tag-specific INFO overrides; immediate HA mode transitions unchanged. Runtime
@@ -10,12 +17,12 @@ implemented; component/release unchanged; no P1/P2/P3 ownership change.
 
 Remote lighting Plan Delta (2026-12-29): replace the fixed room and absolute
 brightness cache with configurable entity-label targeting, independent relative
-steps, group toggle and serialized entry pulse. Retain a 30-second inactivity
+steps and group toggle. Retain a 30-second inactivity
 timeout and long-press Audio return. Runtime remote/HA implementation; component
 audio authority checked unchanged, no release bump. P1 audio source unchanged;
 P2 label/action parity validation required; P3 direct audio TCP unchanged.
 Rapid-turn follow-up: fixed-window 250ms lighting batches replace per-step
-whole-group telemetry waiting. Preserve pulse/toggle barriers, bounded detents
+whole-group telemetry waiting. Preserve the toggle barrier, bounded detents
 and independent saturation; no larger queue or alternate lighting lane.
 Flow-control follow-up: one response-aware lighting dispatcher holds bounded
 turns until HA action acknowledgment, preventing a slow integration backlog.

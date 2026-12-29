@@ -1,5 +1,5 @@
 <!-- Description: Scope, progress tracking, and execution baseline for the Spectra LS Remote standalone ESPHome project. -->
-<!-- Version: 2026.12.29.4 -->
+<!-- Version: 2026.12.29.5 -->
 <!-- Last updated: 2026-12-29 -->
 
 # Spectra LS Remote — Scope and Progress
@@ -21,9 +21,11 @@ relative saturation and group toggle checks passed. Response-aware
 dispatch and bounded 250ms batches keep the observed post-upload queue at 0–1.
 See changelog for exact jobs and the physical-verification evidence boundary.
 The no-blink revision passed regressions, HA validation/reload and paired compile
-`b6f33ff40c5a`. OTA `5415e5664892` failed with `No route to host` after five
-attempts; operator wake and upload retry remain required. The HA script rejects
-old pulse requests until the remote firmware is updated.
+`b6f33ff40c5a`. After initial unreachable OTA `5415e5664892`, operator wake
+allowed retry `75612cb454a7` to finish with `OTA successful`. Post-reboot API
+reports ESPHome `2026.12.3`, compiled `2026-12-29 07:15:10 -0800`, matching the
+verified artifact; status observed Audio. Mode entry has no lighting dispatch
+in regression coverage; physical long press was not exercised in this check.
 
 > Historical plan: the sections below describe the earlier S3/BLE/play-pause
 > proposal, not the current ESP32-C6/Wi-Fi remote. The active source is

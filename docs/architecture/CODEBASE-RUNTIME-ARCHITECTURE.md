@@ -1,5 +1,5 @@
 <!-- Description: Retroactive architecture and feature documentation for the active Spectra LS ESPHome runtime codebase. -->
-<!-- Version: 2026.12.29.2 -->
+<!-- Version: 2026.12.29.3 -->
 <!-- Last updated: 2026-12-29 -->
 
 # Spectra LS Runtime Architecture (Retroactive Baseline)
@@ -30,8 +30,12 @@ HA action. Existing direct TCP audio route remains component-authoritative.
 resolves the configured label to available light entities, without area/host
 fallback. Brightness is computed per entity from current reported state and
 clamped independently to 0..255; zero means off, positive steps can wake off
-lights, negative steps do not. Saturated targets do not block others. The script
-waits for reported results before processing another step; timeout is logged.
+lights, negative steps do not. Saturated targets do not block others. Firmware
+batches lighting turns in fixed 250ms windows with the existing bounded detent
+budget. Ordinary steps do not await whole-group telemetry: each queued execution
+uses HA's currently reported per-light state. This avoids a growing command
+backlog behind a slow light; very delayed integration state can still affect
+relative increments. Pulse and toggle retain explicit report barriers.
 Non-dimmable targets retain toggle/pulse support.
 
 Entry pulse snapshots each light's on/off and reported brightness, changes only

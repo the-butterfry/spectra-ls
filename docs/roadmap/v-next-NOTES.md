@@ -1,5 +1,5 @@
 <!-- Description: v-next implementation notes for Spectra LS System hardware-first control plan and migration policy. -->
-<!-- Version: 2026.12.29.2 -->
+<!-- Version: 2026.12.29.3 -->
 <!-- Last updated: 2026-12-29 -->
 
 # v-next NOTES — Hardware-First Control Plan (Implementation Guide)
@@ -10,6 +10,9 @@ steps, group toggle and serialized entry pulse. Retain a 30-second inactivity
 timeout and long-press Audio return. Runtime remote/HA implementation; component
 audio authority checked unchanged, no release bump. P1 audio source unchanged;
 P2 label/action parity validation required; P3 direct audio TCP unchanged.
+Rapid-turn follow-up: fixed-window 250ms lighting batches replace per-step
+whole-group telemetry waiting. Preserve pulse/toggle barriers, bounded detents
+and independent saturation; no larger queue or alternate lighting lane.
 
 Remote build compatibility (2026-12-29): standard-string conversion fixes the
 ESPHome 2026.12 `StringRef` callback build error. Runtime implemented, component

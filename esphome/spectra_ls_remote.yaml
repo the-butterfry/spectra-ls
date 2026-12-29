@@ -1,5 +1,5 @@
 # Description: Standalone ESPHome config for Spectra LS Remote tabletop control box (encoder and battery telemetry).
-# Version: 2026.12.29.2
+# Version: 2026.12.29.3
 # Last updated: 2026-12-29
 # PARITY DIRECTIVE: Review remote behavior and control contracts against the component and version metadata in the same slice.
 # Notes:
@@ -38,6 +38,7 @@ substitutions:
   remote_encoder_same_dir_lock_ms: "35"
   remote_encoder_max_detents_per_emit: "4"
   remote_encoder_flush_delay_ms: "15"
+  remote_brightness_flush_delay_ms: "250"
   remote_encoder_direction_multiplier: "-1"
   remote_encoder_long_press_ms: "1100"
   remote_encoder_short_press_max_ms: "1099"
@@ -480,7 +481,11 @@ sensor:
             if (pending > max_pending) pending = max_pending;
             if (pending < -max_pending) pending = -max_pending;
             id(remote_pending_encoder_delta) = pending;
-            id(remote_flush_encoder_turn).execute();
+            if (id(remote_brightness_mode_active)) {
+              id(remote_flush_lighting_turn).execute();
+            } else {
+              id(remote_flush_encoder_turn).execute();
+            }
 
   - platform: adc
     id: remote_battery_voltage_raw
@@ -884,6 +889,16 @@ script:
           id(remote_pending_encoder_delta) = 0;
           id(remote_emit_encoder_turn).execute(pending);
 
+  - id: remote_flush_lighting_turn
+    mode: single
+    then:
+      - delay: ${remote_brightness_flush_delay_ms}ms
+      - lambda: |-
+          const int pending = id(remote_pending_encoder_delta);
+          id(remote_pending_encoder_delta) = 0;
+          if (pending == 0 || !id(remote_brightness_mode_active)) return;
+          id(remote_emit_encoder_turn).execute(pending);
+
   - id: remote_emit_encoder_press
     mode: restart
     then:
@@ -929,6 +944,7 @@ script:
     then:
       - script.execute: remote_note_input
       - script.stop: remote_flush_encoder_turn
+      - script.stop: remote_flush_lighting_turn
       - lambda: |-
           const uint32_t now = millis();
           id(remote_pending_encoder_delta) = 0;
@@ -1105,6 +1121,7 @@ interval:
             id(remote_brightness_mode_until_ms) = 0;
             id(remote_pending_encoder_delta) = 0;
             id(remote_flush_encoder_turn).stop();
+            id(remote_flush_lighting_turn).stop();
             id(remote_control_mode).publish_state("Audio");
             ESP_LOGW("remote", "brightness mode OFF (timeout)");
           }

@@ -1,5 +1,5 @@
 <!-- Description: Engineering rigor baseline for custom-component migration decisions, contract inventory, and explicit tough-spot tracking. -->
-<!-- Version: 2026.12.29.1 -->
+<!-- Version: 2026.12.29.2 -->
 <!-- Last updated: 2026-12-29 -->
 
 # NOTES — Engineering Rigor Baseline
@@ -8,6 +8,11 @@
 
 ### Remote label-lighting inventory (2026-12-29)
 
+- Rapid input evidence: per-step whole-group report waits filled the HA queue.
+  Mitigate with fixed-window 250ms firmware batching and no ordinary step
+  report barrier. Pulse/toggle remain serialized; never enlarge the queue to
+  hide lag. Relative actions depend on HA's currently reported per-light
+  brightness; very delayed integration state remains an explicit limitation.
 - Firmware contracts: `remote_brightness_mode_active`, 30-second deadline,
   pending encoder delta, **Remote Control Mode**, **Remote Lighting Label**.
   Audio continues to use the existing component target-bound route packet.

@@ -1,5 +1,5 @@
 # Description: Exercise remote sleep and guarded actions from the ESPHome YAML.
-# Version: 2026.12.29.2
+# Version: 2026.12.29.3
 # Last updated: 2026-12-29
 
 import ast
@@ -188,12 +188,13 @@ class RemoteRegressionTests(unittest.TestCase):
             if item.get("id") == "remote_control_packet"
         )["on_value"][0]["lambda"]
         disconnect = config["api"]["on_client_disconnected"][0]["lambda"]
-        mode_change = scripts["remote_emit_encoder_long_press"]["then"][2]["lambda"]
+        mode_change = scripts["remote_emit_encoder_long_press"]["then"][3]["lambda"]
         lighting_step = scripts["remote_brightness_adjust_guarded"]["then"][1]["if"]["condition"]["lambda"]
         lighting_press = scripts["remote_emit_encoder_press"]["then"][2]["if"]
         press_mode = lighting_press["condition"]["lambda"]
         press_guard = lighting_press["then"][0]["if"]["condition"]["lambda"]
         timeout = config["interval"][0]["then"][0]["lambda"]
+        lighting_flush = scripts["remote_flush_lighting_turn"]["then"][1]["lambda"]
 
         source = """
 #include <string>
@@ -231,7 +232,11 @@ struct Text {
   bool has_state() { return !state.empty(); }
   void publish_state(const std::string &value) { state = value; }
 };
-struct Script { void stop() {} };
+struct Script {
+  int emitted = 0;
+  void stop() {}
+  void execute(int delta) { emitted += delta; }
+};
 struct Numeric { float state = 0; bool has_state() { return false; } };
 struct Switch { bool state = false; bool has_state() { return true; } };
 struct Api {
@@ -246,6 +251,7 @@ Switch remote_encoder_press_button, remote_encoder_wake_held;
 Api remote_ha_api;
 Text remote_control_mode;
 Script remote_flush_encoder_turn;
+Script remote_flush_lighting_turn, remote_emit_encoder_turn;
 int sends = 0;
 bool queue_succeeds = true;
 std::string sent_hosts;
@@ -270,6 +276,7 @@ bool send_mute_multi(const std::string &, uint16_t, bool) { ++sends; return queu
         source += f"void mode_timeout() {{ {expand(timeout)} }}\n"
         source += f"bool press_is_lighting() {{ {expand(press_mode)} }}\n"
         source += f"bool lighting_press() {{ {expand(press_guard)} }}\n"
+        source += f"void lighting_flush() {{ {expand(lighting_flush)} }}\n"
         source += """
 int main() {
   for (int i = 1; i <= 4; ++i) {
@@ -375,6 +382,9 @@ int main() {
   assert(remote_brightness_mode_active && remote_control_mode.state == "Lighting");
   assert(remote_pending_encoder_delta == 0);
   assert(remote_brightness_mode_until_ms == clock_ms + 30000);
+  remote_pending_encoder_delta = 3;
+  lighting_flush();
+  assert(remote_pending_encoder_delta == 0 && remote_emit_encoder_turn.emitted == 3);
   assert(press_is_lighting());
   clock_ms += 100;
   assert(lighting_press());
@@ -388,6 +398,9 @@ int main() {
   change_mode();
   assert(!remote_brightness_mode_active && remote_control_mode.state == "Audio");
   assert(!press_is_lighting());
+  remote_pending_encoder_delta = 2;
+  lighting_flush();
+  assert(remote_pending_encoder_delta == 0 && remote_emit_encoder_turn.emitted == 3);
   assert(!lighting_step(1));
   change_mode();
   remote_pending_encoder_delta = 2;

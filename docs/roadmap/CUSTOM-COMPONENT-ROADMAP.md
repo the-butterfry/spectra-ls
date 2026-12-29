@@ -1,5 +1,5 @@
 <!-- Description: Specification and phased roadmap for the Spectra LS custom Home Assistant component developed in parallel with existing runtime. -->
-<!-- Version: 2026.12.29.2 -->
+<!-- Version: 2026.12.29.3 -->
 <!-- Last updated: 2026-12-29 -->
 
 # Spectra LS Custom Component — Specification + Roadmap
@@ -10,6 +10,9 @@ brightness replaces the hardcoded absolute cache; group toggle, entry pulse,
 30-second idle timeout and explicit Audio return share the same lane. Runtime
 implemented; component audio routing checked unchanged, release unchanged.
 P1 source unchanged; P2 action/label parity requires tests; P3 TCP audio retained.
+Rapid-turn Plan Delta: batch lighting turns over fixed 250ms windows and remove
+ordinary step report barriers; pulse/toggle remain serialized. This addresses
+the observed full HA queue, not by enlarging it. Component contracts unchanged.
 
 Remote ESPHome 2026.12 build correction (2026-12-29): adapt `StringRef` before
 the existing HA disconnect prefix check. Runtime implemented, component existing

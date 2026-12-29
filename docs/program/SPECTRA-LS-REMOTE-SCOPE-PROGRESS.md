@@ -1,5 +1,5 @@
 <!-- Description: Scope, progress tracking, and execution baseline for the Spectra LS Remote standalone ESPHome project. -->
-<!-- Version: 2026.12.29.1 -->
+<!-- Version: 2026.12.29.2 -->
 <!-- Last updated: 2026-12-29 -->
 
 # Spectra LS Remote — Scope and Progress
@@ -15,6 +15,10 @@ lighting route and absolute brightness cache are retired.
 See [operator instructions](../wiki/Operations-Runbooks.md#remote-lighting).
 Runtime remote + HA package implemented; component routing checked unchanged,
 release version unchanged. Build/OTA and physical verification remain separate.
+The feature is compiled on paired HA ESPHome 2026.12.3 and uploaded. Live HA
+pulse, relative saturation and group toggle checks passed. Response-aware
+dispatch and bounded 250ms batches keep the observed post-upload queue at 0–1.
+See changelog for exact jobs and the physical-verification evidence boundary.
 
 > Historical plan: the sections below describe the earlier S3/BLE/play-pause
 > proposal, not the current ESP32-C6/Wi-Fi remote. The active source is

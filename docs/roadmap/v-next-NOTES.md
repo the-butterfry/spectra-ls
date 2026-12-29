@@ -1,5 +1,5 @@
 <!-- Description: v-next implementation notes for Spectra LS System hardware-first control plan and migration policy. -->
-<!-- Version: 2026.12.29.4 -->
+<!-- Version: 2026.12.29.5 -->
 <!-- Last updated: 2026-12-29 -->
 
 # v-next NOTES — Hardware-First Control Plan (Implementation Guide)
@@ -15,6 +15,8 @@ whole-group telemetry waiting. Preserve pulse/toggle barriers, bounded detents
 and independent saturation; no larger queue or alternate lighting lane.
 Flow-control follow-up: one response-aware lighting dispatcher holds bounded
 turns until HA action acknowledgment, preventing a slow integration backlog.
+Closure: five focused tests, live HA pulse/saturation/toggle checks and paired
+build/OTA passed; final live queue observed 0–1 with no captured request errors.
 
 Remote build compatibility (2026-12-29): standard-string conversion fixes the
 ESPHome 2026.12 `StringRef` callback build error. Runtime implemented, component

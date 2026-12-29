@@ -1,5 +1,5 @@
 <!-- Description: Specification and phased roadmap for the Spectra LS custom Home Assistant component developed in parallel with existing runtime. -->
-<!-- Version: 2026.12.29.4 -->
+<!-- Version: 2026.12.29.5 -->
 <!-- Last updated: 2026-12-29 -->
 
 # Spectra LS Custom Component — Specification + Roadmap
@@ -7,6 +7,8 @@
 Lighting flow control: response-aware firmware dispatch accumulates bounded
 turns while HA is busy, then flushes after success/error. HA response is not
 physical-light proof; no component authority or release change.
+Lighting closure: regression tests and live HA pulse/saturation/toggle checks
+passed; paired HA build/OTA succeeded, post-upload queue observed 0–1.
 
 Remote lighting feature (2026-12-29): firmware mode/gesture intents call a
 queued HA script resolving a configurable light-entity label. Per-light relative

@@ -1,8 +1,12 @@
 <!-- Description: v-next implementation notes for Spectra LS System hardware-first control plan and migration policy. -->
-<!-- Version: 2026.12.29.5 -->
+<!-- Version: 2026.12.29.6 -->
 <!-- Last updated: 2026-12-29 -->
 
 # v-next NOTES — Hardware-First Control Plan (Implementation Guide)
+
+Remote diagnostics correction: 10s mode logs and 25s computed SoC logs with
+tag-specific INFO overrides; immediate HA mode transitions unchanged. Runtime
+implemented; component/release unchanged; no P1/P2/P3 ownership change.
 
 Remote lighting Plan Delta (2026-12-29): replace the fixed room and absolute
 brightness cache with configurable entity-label targeting, independent relative

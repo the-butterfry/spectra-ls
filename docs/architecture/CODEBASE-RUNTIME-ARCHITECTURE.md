@@ -1,5 +1,5 @@
 <!-- Description: Retroactive architecture and feature documentation for the active Spectra LS ESPHome runtime codebase. -->
-<!-- Version: 2026.12.29.4 -->
+<!-- Version: 2026.12.29.5 -->
 <!-- Last updated: 2026-12-29 -->
 
 # Spectra LS Runtime Architecture (Retroactive Baseline)
@@ -17,6 +17,11 @@ with another subscriber connected. No fallback or control-contract change.
 Paired HA compile on ESPHome 2026.12.3 / ESP-IDF 6.1.1 succeeded.
 
 ### Remote label lighting (2026-12-29)
+
+Logging parity: mode status logs every 10s, while HA transition publication remains
+immediate. Battery computation logs its actual SoC percentage every 25s. Only
+`remote_status` and `remote_battery` permit INFO under the overall WARN logger;
+no battery model or control behavior changes.
 
 `esphome/spectra_ls_remote.yaml` owns gesture/mode state and a persistent
 `text` configuration, **Remote Lighting Label** (default `remote`). Long press

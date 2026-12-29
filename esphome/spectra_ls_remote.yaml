@@ -1,5 +1,5 @@
 # Description: Standalone ESPHome config for Spectra LS Remote tabletop control box (encoder and battery telemetry).
-# Version: 2026.12.29.4
+# Version: 2026.12.29.5
 # Last updated: 2026-12-29
 # PARITY DIRECTIVE: Review remote behavior and control contracts against the component and version metadata in the same slice.
 # Notes:
@@ -109,7 +109,11 @@ esp32:
       flash_chip: generic
 
 logger:
-  level: WARN
+  level: INFO
+  initial_level: WARN
+  logs:
+    remote_status: INFO
+    remote_battery: INFO
 
 api:
   id: remote_ha_api
@@ -321,8 +325,9 @@ text_sensor:
     name: "Remote Control Mode"
     id: remote_control_mode
     icon: mdi:knob
-    update_interval: 1s
+    update_interval: 10s
     lambda: |-
+      ESP_LOGI("remote_status", "mode=%s", id(remote_brightness_mode_active) ? "Lighting" : "Audio");
       return id(remote_brightness_mode_active) ? "Lighting" : "Audio";
   - platform: template
     name: "Remote TCP Queue Status"
@@ -767,6 +772,8 @@ sensor:
       }
 
       id(remote_last_soc_pct) = soc;
+      ESP_LOGI("remote_battery", "SoC=%.0f%% voltage=%.3fV mode=%s charging_est=%d",
+               soc, v, soc_mode.c_str(), id(remote_battery_charging_estimated) ? 1 : 0);
       return soc;
 
 
@@ -962,13 +969,11 @@ script:
             id(remote_brightness_mode_active) = false;
             id(remote_brightness_mode_until_ms) = 0;
             id(remote_control_mode).publish_state("Audio");
-            ESP_LOGW("remote", "brightness mode OFF (long press)");
             return;
           }
           id(remote_brightness_mode_active) = true;
           id(remote_brightness_mode_until_ms) = now + (uint32_t) ${remote_brightness_mode_timeout_ms};
           id(remote_control_mode).publish_state("Lighting");
-          ESP_LOGW("remote", "brightness mode ON for %ums", (unsigned) ((uint32_t) ${remote_brightness_mode_timeout_ms}));
       - if:
           condition:
             lambda: |-
@@ -1162,7 +1167,6 @@ interval:
             id(remote_flush_encoder_turn).stop();
             id(remote_flush_lighting_turn).stop();
             id(remote_control_mode).publish_state("Audio");
-            ESP_LOGW("remote", "brightness mode OFF (timeout)");
           }
 
   - interval: 5s

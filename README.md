@@ -1,5 +1,5 @@
 <!-- Description: End-user overview for the Spectra L/S Home Assistant + ESPHome system. -->
-<!-- Version: 2026.12.29.2 -->
+<!-- Version: 2026.12.29.3 -->
 <!-- Last updated: 2026-12-29 -->
 
 # Spectra L/S
@@ -46,6 +46,7 @@ labelled light's brightness and short press toggles the group. Lighting returns
 to Audio after 30 seconds of inactivity. Configure **Remote Lighting Label** in
 HA (default `remote`); entering Lighting gives one brief pulse.
 See [remote lighting operation](docs/wiki/Operations-Runbooks.md#remote-lighting).
+Remote logs show mode every 10 seconds and battery SoC every 25 seconds.
 
 ## Who this is for right now
 

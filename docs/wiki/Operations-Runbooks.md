@@ -1,5 +1,5 @@
 <!-- Description: Practical operations runbooks for docs parity, runtime validation, deployment proof, and rollback readiness. -->
-<!-- Version: 2026.12.29.3 -->
+<!-- Version: 2026.12.29.4 -->
 <!-- Last updated: 2026-12-29 -->
 
 # Operations Runbooks
@@ -29,6 +29,10 @@ Need the full install→validate→rollback flow in one page? Use [Complete Oper
 | Bug needs triage routing | Bug intake to execution runbook |
 
 ## Remote lighting
+
+Remote logs show Audio/Lighting status every 10 seconds and computed battery
+SoC percentage, voltage and estimation model every 25 seconds. HA mode changes
+remain immediate. Only these status tags enable INFO; other logging stays WARN.
 
 1. Apply the HA label `remote` to the **light entities** the remote should control.
    Device/area labels alone are not expanded; unrelated switches are excluded.

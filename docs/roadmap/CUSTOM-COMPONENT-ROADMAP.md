@@ -1,8 +1,12 @@
 <!-- Description: Specification and phased roadmap for the Spectra LS custom Home Assistant component developed in parallel with existing runtime. -->
-<!-- Version: 2026.12.29.5 -->
+<!-- Version: 2026.12.29.6 -->
 <!-- Last updated: 2026-12-29 -->
 
 # Spectra LS Custom Component — Specification + Roadmap
+
+Remote logging correction: mode status every 10s, computed SoC percentage every
+25s, tag-specific INFO only. Runtime implemented; component checked unchanged,
+release unchanged; no source-of-truth or control-contract change.
 
 Lighting flow control: response-aware firmware dispatch accumulates bounded
 turns while HA is busy, then flushes after success/error. HA response is not

@@ -1,5 +1,5 @@
 <!-- Description: Retroactive architecture and feature documentation for the active Spectra LS ESPHome runtime codebase. -->
-<!-- Version: 2026.12.29.3 -->
+<!-- Version: 2026.12.29.4 -->
 <!-- Last updated: 2026-12-29 -->
 
 # Spectra LS Runtime Architecture (Retroactive Baseline)
@@ -36,6 +36,11 @@ budget. Ordinary steps do not await whole-group telemetry: each queued execution
 uses HA's currently reported per-light state. This avoids a growing command
 backlog behind a slow light; very delayed integration state can still affect
 relative increments. Pulse and toggle retain explicit report barriers.
+One response-aware firmware lighting dispatcher waits for HA action success/error;
+turns accumulate within the existing bounded budget while it is busy and flush
+after acknowledgment. Pulse/toggle share this dispatcher; errors are logged.
+Raw lighting interaction refreshes the idle deadline even while HA is busy.
+An HA action response is not physical lamp acknowledgment.
 Non-dimmable targets retain toggle/pulse support.
 
 Entry pulse snapshots each light's on/off and reported brightness, changes only

@@ -1,5 +1,5 @@
 # Description: Standalone ESPHome config for Spectra LS Remote tabletop control box (encoder and battery telemetry).
-# Version: 2026.12.29.3
+# Version: 2026.12.29.4
 # Last updated: 2026-12-29
 # PARITY DIRECTIVE: Review remote behavior and control contracts against the component and version metadata in the same slice.
 # Notes:
@@ -95,6 +95,9 @@ esphome:
             id(remote_resolved_target) = "";
             id(remote_last_encoder_turn_interval_ms) = 1000;
             id(remote_last_encoder_interaction_ms) = now;
+            if (id(remote_brightness_mode_active)) {
+              id(remote_brightness_mode_until_ms) = now + (uint32_t) ${remote_brightness_mode_timeout_ms};
+            }
             id(remote_pending_encoder_delta) = 0;
 
 esp32:
@@ -118,6 +121,8 @@ api:
         if (client_name.compare(0, 15, "Home Assistant ") == 0 ||
             !id(remote_ha_api).is_connected_with_state_subscription()) {
           id(remote_route_valid) = false;
+          id(remote_lighting_request_busy) = false;
+          id(remote_pending_encoder_delta) = 0;
         }
 
 ota:
@@ -242,6 +247,10 @@ globals:
     type: uint32_t
     restore_value: no
     initial_value: "0"
+  - id: remote_lighting_request_busy
+    type: bool
+    restore_value: no
+    initial_value: "false"
   - id: remote_brightness_step_pending_pct
     type: int
     restore_value: no
@@ -894,6 +903,7 @@ script:
     then:
       - delay: ${remote_brightness_flush_delay_ms}ms
       - lambda: |-
+          if (id(remote_lighting_request_busy)) return;
           const int pending = id(remote_pending_encoder_delta);
           id(remote_pending_encoder_delta) = 0;
           if (pending == 0 || !id(remote_brightness_mode_active)) return;
@@ -927,11 +937,10 @@ script:
                     }
                     return true;
                 then:
-                  - homeassistant.action:
-                      action: script.spectra_ls_remote_lighting
-                      data:
-                        operation: toggle
-                        label: !lambda 'return id(remote_lighting_label).state;'
+                  - script.execute:
+                      id: remote_lighting_request
+                      operation: toggle
+                      step_pct: 0
           else:
             - if:
                 condition:
@@ -970,11 +979,10 @@ script:
               }
               return true;
           then:
-            - homeassistant.action:
-                action: script.spectra_ls_remote_lighting
-                data:
-                  operation: pulse
-                  label: !lambda 'return id(remote_lighting_label).state;'
+            - script.execute:
+                id: remote_lighting_request
+                operation: pulse
+                step_pct: 0
 
   - id: remote_brightness_adjust_guarded
     mode: queued
@@ -1018,12 +1026,43 @@ script:
               id(remote_last_brightness_step_ms) = now;
               return true;
           then:
+            - script.execute:
+                id: remote_lighting_request
+                operation: step
+                step_pct: !lambda 'return id(remote_brightness_step_pending_pct);'
+
+  - id: remote_lighting_request
+    mode: queued
+    max_runs: 3
+    parameters:
+      operation: string
+      step_pct: int
+    then:
+      - if:
+          condition:
+            lambda: |-
+              if (!id(remote_brightness_mode_active)) return false;
+              if (!id(remote_ha_api).is_connected_with_state_subscription()) {
+                ESP_LOGW("remote", "lighting request blocked: HA disconnected");
+                return false;
+              }
+              id(remote_lighting_request_busy) = true;
+              return true;
+          then:
             - homeassistant.action:
                 action: script.spectra_ls_remote_lighting
                 data:
-                  operation: step
+                  operation: !lambda 'return operation;'
                   label: !lambda 'return id(remote_lighting_label).state;'
-                  step_pct: !lambda 'return id(remote_brightness_step_pending_pct);'
+                  step_pct: !lambda 'return step_pct;'
+                on_success:
+                  - lambda: 'id(remote_lighting_request_busy) = false;'
+                  - script.execute: remote_flush_lighting_turn
+                on_error:
+                  - lambda: |-
+                      id(remote_lighting_request_busy) = false;
+                      ESP_LOGW("remote", "lighting request failed: %s", error.c_str());
+                  - script.execute: remote_flush_lighting_turn
 
   - id: remote_volume_up_guarded
     mode: queued

@@ -1,5 +1,5 @@
 <!-- Description: Practical operations runbooks for docs parity, runtime validation, deployment proof, and rollback readiness. -->
-<!-- Version: 2026.12.29.2 -->
+<!-- Version: 2026.12.29.3 -->
 <!-- Last updated: 2026-12-29 -->
 
 # Operations Runbooks
@@ -43,6 +43,8 @@ Need the full install→validate→rollback flow in one page? Use [Complete Oper
    off lights; reaching zero turns a light off. Upward rotation can turn it on.
    Fast turns are combined into bounded 250ms batches, not a delayed stream of
    individual commands. Very slow light-state reporting may affect relative steps.
+   While HA is processing an action, further turns are combined within the
+   remote's bounded detent budget and sent after its acknowledgment.
 5. Short press: if any available target is on, turn the group off; otherwise
    turn it on. Non-dimmable lights support toggle/pulse, not brightness.
 6. Another long press returns to Audio. Thirty seconds without a lighting

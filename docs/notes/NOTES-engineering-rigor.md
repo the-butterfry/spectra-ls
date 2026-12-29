@@ -1,5 +1,5 @@
 <!-- Description: Engineering rigor baseline for custom-component migration decisions, contract inventory, and explicit tough-spot tracking. -->
-<!-- Version: 2026.12.29.2 -->
+<!-- Version: 2026.12.29.3 -->
 <!-- Last updated: 2026-12-29 -->
 
 # NOTES — Engineering Rigor Baseline
@@ -13,6 +13,9 @@
   report barrier. Pulse/toggle remain serialized; never enlarge the queue to
   hide lag. Relative actions depend on HA's currently reported per-light
   brightness; very delayed integration state remains an explicit limitation.
+  One response-aware firmware dispatcher waits for HA action acknowledgment
+  before releasing accumulated turns; this bounds requests when service
+  processing itself is slow. HA service response is not lamp acknowledgment.
 - Firmware contracts: `remote_brightness_mode_active`, 30-second deadline,
   pending encoder delta, **Remote Control Mode**, **Remote Lighting Label**.
   Audio continues to use the existing component target-bound route packet.

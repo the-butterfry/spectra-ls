@@ -1,5 +1,5 @@
 # Description: Exercise remote sleep and guarded actions from the ESPHome YAML.
-# Version: 2026.12.29.3
+# Version: 2026.12.29.4
 # Last updated: 2026-12-29
 
 import ast
@@ -383,6 +383,10 @@ int main() {
   assert(remote_pending_encoder_delta == 0);
   assert(remote_brightness_mode_until_ms == clock_ms + 30000);
   remote_pending_encoder_delta = 3;
+  remote_lighting_request_busy = true;
+  lighting_flush();
+  assert(remote_pending_encoder_delta == 3 && remote_emit_encoder_turn.emitted == 0);
+  remote_lighting_request_busy = false;
   lighting_flush();
   assert(remote_pending_encoder_delta == 0 && remote_emit_encoder_turn.emitted == 3);
   assert(press_is_lighting());
